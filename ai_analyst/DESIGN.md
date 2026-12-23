@@ -261,14 +261,15 @@ Day 4 에이전트와 액션 제안의 한계 (프롬프트로만 통제되는 �
 - LLM 호출 옵션(app/llm.py): SDK 자동 재시도를 끄고(max_retries=0, 센 호출 수 = 실제 요청 수), 요청 시간 제한 60초, 응답 하나의
   출력 상한 4000 토큰(상수 MAX_OUTPUT_TOKENS). 출력 상한의 파라미터 이름은 상수 OUTPUT_TOKEN_PARAM 한 곳이다. 모델에 따라
   max_tokens 만 받거나 max_completion_tokens 만 받는다고 알려져 있어서, 지금은 max_completion_tokens 로 두었다.
-  이것은 실제 호출 없이는 확인할 수 없다. **D단계 첫 호출에서 확인한다**(400 오류가 나면 OUTPUT_TOKEN_PARAM 한 줄만 바꾼다).
+  이것은 실제 호출 없이는 확인할 수 없었다(400 오류가 나면 OUTPUT_TOKEN_PARAM 한 줄만 바꾼다). 관찰 결과는 아래 추론 계열 모델 항목에 같이 적었다.
 - 추론 계열 모델 대응(D단계 첫 호출에서 발견): 일부 최신 OpenAI 모델(GPT-5.6 이후 계열)은 reasoning_effort 의 기본값이 medium 이라서
   /v1/chat/completions 에 tools 를 보내면(reasoning_effort 를 보내지 않아도) 400 으로 거절된다(관찰: BadRequestError, param=reasoning_effort, code 없음, 토큰 0).
   그래서 tools 를 보내는 complete_with_tools 에만 reasoning_effort="none" 을 보낸다(상수 TOOL_REASONING_EFFORT 한 곳. 설치된 openai SDK 가
   이 인자를 직접 받으면 직접, 받지 못하면 extra_body 로 보낸다). tools 가 없는 complete()(SQL 생성과 요약 호출)의 요청 인자는 바꾸지 않았다.
-  **미검증**: reasoning_effort="none" 이 이 모델에서 허용되는지는 아직 관찰하지 않았다. 첫 400 오류는 param=reasoning_effort 하나만 보고했고,
-  API 가 오류 하나만 먼저 알렸을 수 있어서 max_completion_tokens(OUTPUT_TOKEN_PARAM)가 허용되는지도 아직 확인되지 않았다.
-  다음 성공 호출에서 확인하거나, 이 인자들로 인한 오류가 나오면 그 인자만 바꾼다(OUTPUT_TOKEN_PARAM 만 바꾸거나 TOOL_REASONING_EFFORT 를 바꾼다).
+  **관찰**(2026-11-13, 화면과 로컬 로그에서 확인): 수정 뒤 도구를 보내는 호출이 성공했다. 모델이 reasoning_effort="none" 을 받아들인 것으로 본다.
+  max_completion_tokens(OUTPUT_TOKEN_PARAM)도 같은 관찰 근거로(수정 뒤 호출이 성공했으므로) 거부되지 않은 것으로 본다.
+  다만 이 사실은 로컬 로그(logs/, git 제외)와 화면에 기대고 있고 추적되는 기록에는 아직 없다(eval_notes.md 의 "D단계 첫 실제 호출" 표는 담당자가 화면에서 읽어 옮긴 값이며 로그 자체가 아니다).
+  첫 400 오류가 param=reasoning_effort 하나만 보고했다는 점은 그대로다. 이 인자들로 인한 오류가 다시 나오면 그 인자만 바꾼다(OUTPUT_TOKEN_PARAM 만 바꾸거나 TOOL_REASONING_EFFORT 를 바꾼다).
   reasoning_effort="none" 이 거부되면 후속 선택지는 두 가지다: 모델을 바꾸거나(예: gpt-5.4-mini) Responses API(/v1/responses)로 옮긴다.
 - 출력 상한 소진 구분: 추론 계열 모델은 추론 토큰도 max_completion_tokens 에 포함되어, 추론만 하다 상한이 끝나 보이는 글이 비어 올 수 있다.
   응답의 content 가 비어 있고 도구 호출도 없으면서 finish_reason 이 "length" 이면 OutputLimitError 로 끝내고, 오류 문장은
