@@ -147,8 +147,8 @@ def test_schema_accepts_every_listed_channel():
 
 
 # ---------- 표본 수 ----------
-# 아래 값은 "표에 적은 비율을 그대로" 넣은 계산이다. 도구는 반올림 전의 실제 비율(예: 0.07463...)을 쓰므로
-# 화면에 나오는 인원은 이 값과 몇 명에서 수십 명까지 다를 수 있다 (손계산 590 / 1,850 과의 차이도 같은 이유다).
+# 7.5% 와 5.3% 는 이탈 모델의 탈퇴자 기준을 고치기 전(2026-12-23 이전) 표의 비율이다. 지금 비율은 7.2% 와 5.4% 다.
+# 손계산과 맞춰 본 계산식 검사용 입력이라 바꾸지 않았다. 도구는 지금의 반올림 전 비율을 쓰므로 화면의 인원은 이 값과 다르다.
 @pytest.mark.parametrize("rate, reduction, expected", [
     (0.075, 0.5, 589),     # 상위 10%군, 50% 감소  (손계산 약 590)
     (0.075, 0.3, 1847),    # 상위 10%군, 30% 감소  (손계산 약 1,850)
@@ -167,13 +167,13 @@ def test_needed_per_group_moves_in_the_expected_direction():
 
 
 def test_needed_per_group_changes_little_with_rounding_of_the_rate():
-    # 표에 적은 7.5% 대신 반올림 전 비율(7.45%~7.55%)을 써도 결과가 크게 달라지지 않는다 (50% 감소 기준 3% 안쪽)
+    # 위에서 입력으로 쓴 7.5% 대신 반올림 전 비율(7.45%~7.55%)을 써도 결과가 크게 달라지지 않는다 (50% 감소 기준 3% 안쪽)
     low, high = actions.needed_per_group(0.0745, 0.5), actions.needed_per_group(0.0755, 0.5)
     assert abs(low - 589) / 589 < 0.03 and abs(high - 589) / 589 < 0.03
 
 
 def test_sample_size_plan_small_segment_cannot_be_verified():
-    plan = actions.sample_size_plan(0.075, 157)   # 03-31 상위 10%군 정도의 크기
+    plan = actions.sample_size_plan(0.075, 157)   # 03-31 상위 10%군 정도의 크기 (기준을 고치기 전 157명, 지금은 158명)
     assert plan["per_group_if_split_in_half"] == 78 and plan["feasible"] is False
     assert [s["feasible"] for s in plan["scenarios"]] == [False, False]
     assert "검증할 수 없다" in plan["verdict"] and "1,847명" in plan["verdict"] and "589명" in plan["verdict"]

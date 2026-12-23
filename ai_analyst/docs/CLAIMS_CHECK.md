@@ -14,9 +14,9 @@
 
 | # | 주장 | 값 | 근거 | 상태 |
 |---|---|---|---|---|
-| A1 | pytest 테스트 수 | 1308개, 전부 통과 | `python -m pytest -q` 와 `--collect-only -q` 를 2026-11-13 에 실행 (1308 passed, 1308 collected) | 확인함 |
+| A1 | pytest 테스트 수 | 1318개, 전부 통과 | `python -m pytest -q` 와 `--collect-only -q` 를 2026-12-23 에 실행 (1318 passed, 1318 collected) | 확인함 |
 | A2 | 테스트는 실제 DB 와 OpenAI 를 부르지 않는다 | mock | CLAUDE.md "현재 상태", tests/ 의 가짜 부품 사용. 전체 실행이 DB 없이 18초 안팎에 끝난다 | 확인함 |
-| A3 | 파일별 테스트 수 | sql_guard 136, text2sql 107, actions 93, agent 60, tools 52, timeouts 40, churn 38, safety 37, numcheck 32, llm 25, main 15, db 9, ui_app 54, ui_view 55, ui_integration 29, eval_candidates 258, eval_grading 66, eval_questions 65, eval_run 44, eval_ablation 41, eval_report 33, eval_exposure 14, eval_gitignore 5 | `--collect-only -q` 출력에서 복사 (합계 1308) | 확인함 |
+| A3 | 파일별 테스트 수 | sql_guard 136, text2sql 107, actions 93, agent 60, tools 52, timeouts 40, churn 43, safety 37, numcheck 32, llm 25, main 15, db 9, ui_app 54, ui_view 55, ui_integration 29, eval_candidates 258, eval_grading 66, eval_questions 70, eval_run 44, eval_ablation 41, eval_report 33, eval_exposure 14, eval_gitignore 5 | `--collect-only -q` 출력에서 복사 (합계 1318) | 확인함 |
 | A4 | 코드 분량 | app/ 12개 파일 2,437줄, ui/ 3개 파일 550줄, eval/ 7개 파일 1,028줄, scripts/ 77줄 (빈 `__init__` 제외, `wc -l` 기준) | `wc -l` 출력 | 확인함 |
 | A5 | 브랜치와 커밋 | feature/ai-analyst, 최근 커밋 "merge: eval harness into feature/ai-analyst" | `git branch --show-current`, `git log --oneline` | 확인함 |
 | A6 | GitHub 에 올렸다 | - | 담당자 확인 (네트워크 명령을 쓰지 않아 직접 보지 않았다) | 확인함 (담당자 확인) |
@@ -72,25 +72,27 @@
 | D9 | 프롬프트에만 기대는 안전 규칙이 있고, 실제 LLM 으로 체계적으로 시험하지 않았다 | - | DESIGN.md 10장 "코드로 강제되지 않고 프롬프트에만 의존하는 안전 규칙" | 확인함 |
 | D10 | 보안이 완전하다 / 뚫리지 않는다 | - | 근거 없음. 알려진 우회와 한계가 DESIGN.md 에 적혀 있다 | 근거 없음-삭제 |
 
-## 5. 이탈 위험 점수 (모든 값은 DESIGN.md 에서 옮김. 이 문서에서 다시 계산하지 않았다)
+## 5. 이탈 위험 점수 (2026-12-23 갱신)
+
+탈퇴 판정을 기준일 시점으로 고친 뒤 `notebooks/churn_validation.ipynb` 를 처음부터 다시 실행한 값이다. 고치기 전 값은 INCIDENTS.md 9번의 비교표에 있다.
 
 | # | 주장 | 값 | 근거 | 상태 |
 |---|---|---|---|---|
 | E1 | 예측 문제 | 기준일 t 에 active 인 팬이 t+1 ~ t+14일에 핵심 활동을 한 번도 하지 않는가 | DESIGN.md Day 3, app/churn.py 모듈 설명과 `make_labels` | 확인함 |
-| E2 | 분할 | 기준일 9개(7일 간격). 학습 5개(5,911행, 양성 323) / 02-19 버림 / 평가 3개(4,286행, 양성 168). 시간순, 무작위 분할 없음 | DESIGN.md Day 3, app/churn.py `split_dates`, 상수 | 확인함 |
-| E3 | 평균 AUC | M0 0.591 / M1 0.650 / M2 0.638 / M3 0.640 | DESIGN.md Day 3 | 확인함 (DESIGN.md 기록) |
-| E4 | lift@100 평균 | M0 1.91 / M1 2.02 / M2 1.51 / M3 1.29 | DESIGN.md Day 3 | 확인함 (DESIGN.md 기록) |
-| E5 | M1 - M0 차이의 95% 구간 | 평균 AUC +0.019 ~ +0.101 (0 미포함), lift -0.47 ~ +0.65 (0 포함) | DESIGN.md Day 3 | 확인함 (DESIGN.md 기록) |
-| E6 | 군별 실제 비율 (평가 구간) | 상위 10%군 7.5%(1.90배) / 11~30%군 5.3%(1.34배) / 나머지 3.0%(0.77배) | DESIGN.md Day 3 | 확인함 (DESIGN.md 기록) |
-| E7 | 상위 10%군 등은 기준선 M0 과 구분되지 않는다 | 세 군 모두 구간이 겹침 | DESIGN.md Day 3, 한계 (e) | 확인함 (DESIGN.md 기록) |
-| E8 | M1 의 lift 구간과 기준일 간 편차 | 구간 1.35 ~ 2.74, 기준일별 1.38배 ~ 3.00배, 기준일당 양성 41~69건 | DESIGN.md 한계 (f) | 확인함 (DESIGN.md 기록) |
-| E9 | 예측 확률 최댓값 | 17% 수준 (순위로만 쓸 수 있다) | DESIGN.md 한계 (h) | 확인함 (DESIGN.md 기록) |
-| E10 | 평가 구간 사용자 1,521명 중 1,350명이 학습 구간에도 있다 | 새 팬에 대한 일반화는 검증 못 함 | DESIGN.md 한계 (c) | 확인함 (DESIGN.md 기록) |
-| E11 | 현재 점수 대상 | 03-31 모집단 1,569명 (+ 가입 14일 미만 74명 = active 탈퇴자 제외 1,643명) | DESIGN.md Day 3, eval_notes.md | 확인함 (DESIGN.md 기록) |
-| E12 | 탈퇴자 29명 제외는 약한 미래 정보 사용이다 | 전체의 약 1.7% | DESIGN.md 한계 마지막 항목 | 확인함 (DESIGN.md 기록) |
+| E2 | 분할 | 기준일 9개(7일 간격). 학습 5개(5,961행, 양성 326) / 02-19 버림 / 평가 3개(4,321행, 양성 170). 시간순, 무작위 분할 없음 | DESIGN.md Day 3, app/churn.py `split_dates`, 상수 | 확인함 |
+| E3 | 평균 AUC | M0 0.592 / M1 0.649 / M2 0.638 / M3 0.639 | 노트북 3절, DESIGN.md Day 3 | 확인함 (노트북 재실행) |
+| E4 | lift@100 평균 | M0 1.90 / M1 2.00 / M2 1.44 / M3 1.28 | 노트북 3절, DESIGN.md Day 3 | 확인함 (노트북 재실행) |
+| E5 | M1 - M0 차이의 95% 구간 | 평균 AUC +0.014 ~ +0.097 (0 미포함), lift -0.45 ~ +0.64 (0 포함) | 노트북 3절, DESIGN.md Day 3 | 확인함 (노트북 재실행) |
+| E6 | 군별 실제 비율 (평가 구간) | 상위 10%군 7.2%(1.82배) / 11~30%군 5.4%(1.38배) / 나머지 3.0%(0.77배) | 노트북 5절, DESIGN.md Day 3 | 확인함 (노트북 재실행) |
+| E7 | 상위 10%군 등은 기준선 M0 과 구분되지 않는다 | 세 군 모두 구간이 겹침 | 노트북 5절, DESIGN.md 한계 (e) | 확인함 (노트북 재실행) |
+| E8 | M1 의 lift 구간과 기준일 간 편차 | 구간 1.36 ~ 2.71, 기준일별 1.32배 ~ 2.99배, 기준일당 양성 41~70건 | 노트북 2, 3절, DESIGN.md 한계 (f) | 확인함 (노트북 재실행) |
+| E9 | 예측 확률 최댓값 | 17% 수준 (순위로만 쓸 수 있다) | 평가 구간 M1 점수의 최댓값 0.171 을 app/churn.py `run_evaluation` 으로 다시 계산함. DESIGN.md 한계 (h) | 확인함 (재계산) |
+| E10 | 평가 구간 사용자 1,535명 중 1,360명이 학습 구간에도 있다 | 새 팬에 대한 일반화는 검증 못 함 | 노트북 2절, DESIGN.md 한계 (c) | 확인함 (노트북 재실행) |
+| E11 | 현재 점수 대상 | 03-31 모집단 1,585명 (+ 가입 14일 미만 74명 = 그날까지 탈퇴하지 않은 active 1,659명). is_deleted 기준 1,643명과의 차이 16명은 03-31 뒤에 탈퇴한 active 사용자 | 노트북 1절(SQL 과 코드가 일치), DESIGN.md Day 3 | 확인함 (노트북 재실행) |
+| E12 | 처음에는 기준일 뒤에 탈퇴한 사용자까지 모집단에서 뺐고(미래 정보 사용) 2026-12-23 에 고쳤다 | 잘못 빠졌던 인원: 기준일마다 8~13명(고친 모집단의 0.7~1.0%), 03-31 은 16명. 예전의 "약 1.7%"는 탈퇴자 전체 29 / 1,750 의 비율이라 이 인원이 아니다 | 노트북 2절의 표, app/churn.py `deleted_by`, DESIGN.md 한계 (m) | 확인함 (노트북 재실행) |
 | E13 | 가상 데이터이고, 결과는 가정한 생성 규칙의 탐지이며 인과가 아니다 | - | DESIGN.md Day 3 표현 원칙, app/churn.py `CAVEAT` | 확인함 |
-| E14 | 누수 방지 장치 | 특징은 t 이하, 라벨은 t 이후 / 14일 간격의 기준일 버림 / 팔로우와 구독을 기준일 시점으로 재계산 / 표준화는 학습 구간만 / 사용자 단위 부트스트랩 1,000회 | app/churn.py `make_features`, `make_labels`, `split_dates`, `_active_on`, `fit_model`, `bootstrap_ci` | 확인함 |
-| E15 | 이탈을 "예측한다", "이탈할 팬을 찾는다" | - | DESIGN.md 가 이 표현을 금지한다. AUC 0.650 과 구간으로는 주장할 수 없다 | 근거 없음-삭제 |
+| E14 | 누수 방지 장치 | 특징은 t 이하, 라벨은 t 이후 / 14일 간격의 기준일 버림 / 팔로우, 구독, 탈퇴를 기준일 시점으로 재계산(탈퇴는 2026-12-23 부터) / 표준화는 학습 구간만 / 사용자 단위 부트스트랩 1,000회 | app/churn.py `make_features`, `make_labels`, `split_dates`, `_active_on`, `deleted_by`, `fit_model`, `bootstrap_ci` | 확인함 |
+| E15 | 이탈을 "예측한다", "이탈할 팬을 찾는다" | - | DESIGN.md 가 이 표현을 금지한다. AUC 0.649 와 구간으로는 주장할 수 없다 | 근거 없음-삭제 |
 
 ## 6. 평가
 
@@ -146,6 +148,7 @@ logs/ 는 git 에서 제외된 로컬 폴더다. 아래는 2026-11-13 에 이 PC
 | H6 | Docker 가 꺼진 채 제출해 3분 넘게 멈춤, Ctrl+C 불가. 연결 5초와 마감 120초 추가 | DESIGN.md 10장 "시간 제한", app/db.py, app/deadline.py, 로그 G6 | 확인함. Ctrl+C 가 듣지 않은 원인은 확정하지 못함(DESIGN.md 에 추정으로 기록) |
 | H7 | ID 가리기 패턴이 한글 조사 앞에서 안 잡힘(\b) | 현재 코드와 테스트가 "한글이 바로 붙어도 가린다"를 지킨다(app/safety.py 주석, tests/test_safety.py). "원래 패턴이 \b 였다"는 것은 담당자 진술이고 이 문서에서 옛 코드를 확인하지 않았다 | 확인함 (원래 패턴은 담당자 진술) |
 | H8 | verified 규칙을 만들었는데 후보 파일이 로더를 거치지 않는 것을 구현 전에 발견 | eval/questions.py, tests/test_eval_candidates.py `as_question`, eval/PROGRESS.md "결정 기록"(후보는 로더로 직접 읽히지 않는다) | 확인함 |
+| H9 | 이탈 모델이 기준일 뒤의 탈퇴까지 써서 모집단을 골랐다. 문서에 한계로 적혀 있던 것을 2026-12-23 에 고치고 재계산 | 고치기 전 DESIGN.md 한계 마지막 항목과 app/churn.py `select_population` 주석(커밋 aa046a5), 노트북 1, 2절, tests/test_churn.py | 확인함 |
 
 주 1: 담당자 메모는 "정답표의 75 와 1,643 이 탈퇴 사용자를 포함한 값과 달라"라고 적었고, eval_notes.md 는 "내가 센 정답(77, 1,670)이 탈퇴자 포함 값이었고 모델은 75, 1,643 을 냈다"고 적는다. 같은 사건이다. 문서에는 eval_notes.md 의 서술을 따른다.
 
@@ -155,7 +158,7 @@ logs/ 는 git 에서 제외된 로컬 폴더다. 아래는 2026-11-13 에 이 PC
 
 | 상태 | 개수 |
 |---|---|
-| 확인함 (담당자 확인, DESIGN.md 기록 포함) | 85 |
+| 확인함 (담당자 확인, DESIGN.md 기록 포함) | 86 |
 | 추정 | 2 (G8, G9) |
 | 확인 못 함 (그렇게 적어서만 씀) | 1 (C12) |
 | 근거 없음-삭제 | 8 (B13, D10, E15, F18, F19, G10, G11 과 아래 I1) |

@@ -36,12 +36,15 @@ def make_data(daily, users=None, follows=(), subs=(), artist_gaps=None):
     if users is None:
         users = [{"user_id": u, "signup_date_kst": "2025-06-01", "is_deleted": False}
                  for u in daily["user_id"].unique()]
+    users = pd.DataFrame(users)
+    if "deleted_at_utc" not in users.columns:  # 탈퇴자가 없는 테스트는 탈퇴 시각을 적지 않아도 된다
+        users["deleted_at_utc"] = None
     span_cols = ["user_id", "artist_id", "start_date_kst", "end_date_kst"]
     artist_rows = [{"artist_id": a, "activity_date_kst": d, "days_since_last_communication": g}
                    for a, by_date in (artist_gaps or {}).items() for d, g in by_date.items()]
     return churn.prepare({
         "daily": daily,
-        "users": pd.DataFrame(users),
+        "users": users,
         "follows": pd.DataFrame(list(follows), columns=span_cols),
         "subs": pd.DataFrame(list(subs), columns=span_cols),
         "artist_daily": pd.DataFrame(artist_rows,
@@ -157,11 +160,58 @@ def test_population_rules():
              + daily_rows("tenure_13", ["2026-01-15"], start="2026-01-08"))  # 13일째 -> 제외
     users = [{"user_id": "ok", "signup_date_kst": "2025-06-01", "is_deleted": False},
              {"user_id": "at_risk", "signup_date_kst": "2025-06-01", "is_deleted": False},
-             {"user_id": "deleted", "signup_date_kst": "2025-06-01", "is_deleted": True},
+             {"user_id": "deleted", "signup_date_kst": "2025-06-01", "is_deleted": True,
+              "deleted_at_utc": "2025-12-01T00:00:00Z"},
              {"user_id": "tenure_14", "signup_date_kst": "2026-01-07", "is_deleted": False},
              {"user_id": "tenure_13", "signup_date_kst": "2026-01-08", "is_deleted": False}]
     data = make_data(daily, users=users)
     assert list(churn.select_population(data, T)) == ["ok", "tenure_14"]
+
+
+def deleted_user(user, deleted_at_utc):
+    return {"user_id": user, "signup_date_kst": "2025-06-01", "is_deleted": deleted_at_utc is not None,
+            "deleted_at_utc": deleted_at_utc}
+
+
+def test_population_uses_deletion_known_at_reference_date():
+    """t 이전/당일 탈퇴는 빠지고, t 이후 탈퇴는 남는다. is_deleted 는 셋 다 True 다 (미래 정보를 쓰면 셋 다 빠진다)."""
+    users = [deleted_user("before", "2026-01-10T03:00:00Z"), deleted_user("same_day", "2026-01-20T03:00:00Z"),
+             deleted_user("after", "2026-01-21T03:00:00Z"), deleted_user("years_later", "2028-01-01T03:00:00Z"),
+             deleted_user("stays", None)]
+    data = make_data([row for u in users for row in daily_rows(u["user_id"], ["2026-01-15", "2026-01-27"])], users=users)
+    assert list(churn.select_population(data, T)) == ["after", "stays", "years_later"]
+    # 같은 사람이라도 기준일이 탈퇴일을 지나면 빠진다
+    assert list(churn.select_population(data, "2026-01-27")) == ["stays", "years_later"]
+
+
+def test_deleted_by_uses_kst_midnight():
+    """T(01-20) 의 끝은 KST 자정 = UTC 01-20 15:00. UTC 날짜로 자르면 뒤의 두 명이 잘못 빠진다."""
+    users = [deleted_user("kst_0120_235959", "2026-01-20T14:59:59Z"),   # KST 01-20 23:59:59 -> 당일 탈퇴
+             deleted_user("kst_0121_000000", "2026-01-20T15:00:00Z"),   # KST 01-21 00:00:00 -> 다음 날 탈퇴
+             deleted_user("kst_0121_085959", "2026-01-20T23:59:59Z"),   # UTC 로는 아직 01-20
+             deleted_user("other_offset", "2026-01-20T23:59:59+09:00")]  # DB 가 다른 시간대로 돌려줘도 같은 시각이면 같다
+    data = make_data(daily_rows("kst_0120_235959"), users=users)
+    got = dict(zip(data["users"]["user_id"], churn.deleted_by(data["users"], T)))
+    assert got == {"kst_0120_235959": True, "kst_0121_000000": False, "kst_0121_085959": False, "other_offset": True}
+
+
+def test_deleted_by_rejects_deleted_user_without_time():
+    """탈퇴 시각을 모르면 기준일 시점 상태도 모른다. 조용히 포함하지 않고 에러를 낸다."""
+    data = make_data(daily_rows("u"), users=[{"user_id": "u", "signup_date_kst": "2025-06-01", "is_deleted": True}])
+    with pytest.raises(ValueError):
+        churn.select_population(data, T)
+
+
+def test_label_ignores_deletion_inside_window():
+    """t 이후 14일 안에 탈퇴해도 라벨은 활동만 본다: 활동이 있으면 0, 없으면 1."""
+    users = [deleted_user("left_with_activity", "2026-01-25T03:00:00Z"),
+             deleted_user("left_without_activity", "2026-01-25T03:00:00Z"),
+             deleted_user("active_only_after_leaving", "2026-01-25T03:00:00Z")]
+    data = make_data(daily_rows("left_with_activity", ["2026-01-15", "2026-01-22"])
+                     + daily_rows("left_without_activity", ["2026-01-15"])
+                     + daily_rows("active_only_after_leaving", ["2026-01-15", "2026-01-30"]), users=users)
+    snap = churn.build_snapshot(data, T).set_index("user_id")["label"]
+    assert snap.to_dict() == {"left_with_activity": 0, "left_without_activity": 1, "active_only_after_leaving": 0}
 
 
 def test_snapshot_and_dataset_shape():
@@ -412,7 +462,9 @@ def full_data():
         u = f"u{i:02d}"
         active = days[rng.random(len(days)) < rng.uniform(0.05, 0.5)]
         daily += daily_rows(u, active, purchase_days=active[:1] if i % 3 == 0 else (), end="2026-03-31")
-        users.append({"user_id": u, "signup_date_kst": "2025-06-01", "is_deleted": i < 3})
+        # 탈퇴자 3명: 기간 전 / 마지막 날(03-31, KST) / 기간 뒤. 03-31 시점에는 앞의 두 명만 탈퇴한 상태다
+        deleted_at = ["2025-12-01T00:00:00Z", "2026-03-31T14:59:59Z", "2026-03-31T15:00:00Z"][i] if i < 3 else None
+        users.append({"user_id": u, "signup_date_kst": "2025-06-01", "is_deleted": i < 3, "deleted_at_utc": deleted_at})
         if i % 2 == 0:
             follows.append((u, "a1", "2026-01-02", None))
     # 03-25 가입자: 03-31 에 active 이지만 가입 14일 미만이라 모집단에서 빠진다
@@ -427,6 +479,15 @@ def test_population_check_adds_up(full_data):
     assert check["ref_date"] == pd.Timestamp("2026-03-31")
     assert check["excluded_short_tenure"] == 1  # newbie
     assert check["active_not_deleted"] == check["population"] + check["excluded_short_tenure"]
+
+
+def test_population_check_and_population_share_the_deletion_rule():
+    """검산과 모집단이 같은 함수를 쓰는지: 마지막 날(02-28) 뒤에 탈퇴한 사용자는 양쪽 모두에 들어간다."""
+    users = [deleted_user("before", "2026-02-01T03:00:00Z"), deleted_user("after", "2026-02-28T15:00:00Z"),
+             deleted_user("stays", None)]
+    data = make_data([row for u in users for row in daily_rows(u["user_id"], ["2026-02-25"])], users=users)
+    check = churn.population_check(data)
+    assert (check["active_not_deleted"], check["population"], check["excluded_short_tenure"]) == (2, 2, 0)
 
 
 def test_score_current_uses_last_date_and_has_no_label(full_data):

@@ -5,7 +5,7 @@
 
 이 파일의 원칙
 - 특징(feature)은 기준일 t "이하"의 정보만 쓴다. 라벨(label)은 t "이후" 정보만 쓴다. (정보 누수 방지)
-- 팔로우/구독처럼 "지금 상태"를 담은 컬럼은 기준일 시점으로 다시 계산한다.
+- 팔로우/구독/탈퇴처럼 "지금 상태"를 담은 컬럼은 기준일 시점으로 다시 계산한다. 누구를 대상에 넣을지(모집단)도 마찬가지다.
 - 계산은 DataFrame 을 받는 순수 함수로 만든다. DB 없이 작은 가짜 표로 테스트할 수 있게 하기 위해서다.
 """
 import numpy as np
@@ -39,7 +39,8 @@ LOAD_SQL = {
         SELECT user_id, activity_date_kst, had_core_activity, had_purchase,
                days_since_last_core_activity, activity_status
         FROM mart_user_daily""",
-    "users": "SELECT user_id, signup_date_kst, is_deleted FROM dim_user",
+    # 탈퇴 시각은 KST 로 바꾸지 않고 그대로 가져온다. 자정 경계를 DB 없이 테스트하려고 변환을 deleted_by 에서 한다
+    "users": "SELECT user_id, signup_date_kst, is_deleted, deleted_at_utc FROM dim_user",
     # 팔로우/구독 시각은 UTC 라서 KST 날짜로 바꿔 온다 (시맨틱 레이어 규칙: 날짜 분석은 KST)
     "follows": """
         SELECT user_id, artist_id,
@@ -105,6 +106,8 @@ def prepare(data: dict) -> dict:
         for col in DATE_COLUMNS:
             if col in df.columns:
                 df[col] = pd.to_datetime(df[col])
+        if "deleted_at_utc" in df.columns:  # 날짜가 아니라 시각이라 시간대를 잃지 않게 UTC 로 통일한다
+            df["deleted_at_utc"] = pd.to_datetime(df["deleted_at_utc"], utc=True)
         out[name] = df
     return out
 
@@ -162,19 +165,31 @@ def make_labels(daily: pd.DataFrame, t) -> pd.Series:
 
 
 # ---------- 모집단 ----------
+def deleted_by(users: pd.DataFrame, t) -> pd.Series:
+    """기준일 t 까지 탈퇴했는가: 탈퇴일(KST)이 t 이하이면 True. 당일 탈퇴도 True.
+
+    is_deleted 만 보면 안 되는 이유: 그 값은 t 이후의 탈퇴까지 반영한 최종 상태라서,
+    "나중에 탈퇴할 사람"을 미리 알고 빼는 셈이 된다(미래 정보).
+    """
+    if (users["is_deleted"].astype(bool) & users["deleted_at_utc"].isna()).any():
+        raise ValueError("is_deleted 인데 탈퇴 시각이 없는 사용자가 있어 기준일 시점의 탈퇴 여부를 알 수 없습니다.")
+    next_midnight_kst = pd.Timestamp(t).tz_localize("Asia/Seoul") + pd.Timedelta(days=1)
+    return users["deleted_at_utc"] < next_midnight_kst  # 탈퇴하지 않은 사용자(빈 값)는 False
+
+
 def select_population(data: dict, t) -> pd.Index:
     """기준일 t 의 예측 대상 user_id.
 
     1) t 에 active 인 사용자만: 이미 at_risk/dormant 인 사용자는 "계속 비활동인가"라는 다른 질문이 된다.
-    2) 탈퇴자(is_deleted) 제외: 시맨틱 레이어/평가 기대값과 같은 기준.
-       (탈퇴 시각이 t 이후인 사용자도 빠지므로 약한 미래 정보 사용이다. DESIGN.md 한계 참고)
+    2) t 까지 탈퇴한 사용자 제외 (deleted_by). t 이후에 탈퇴한 사용자는 t 에는 알 수 없으므로 포함한다.
+       (활동 상태 집계의 is_deleted 기준과 다르다. DESIGN.md Day 3 참고)
     3) 가입 14일 미만 제외: 최근 14일 특징이 불완전하다.
     """
     t = pd.Timestamp(t)
     daily, users = data["daily"], data["users"]
     active = daily.loc[(daily["activity_date_kst"] == t) & (daily["activity_status"] == "active"), "user_id"]
     oldest_signup = t - pd.Timedelta(days=MIN_TENURE_DAYS - 1)  # 가입일 포함 14일째가 t
-    ok = users.loc[~users["is_deleted"].astype(bool) & (users["signup_date_kst"] <= oldest_signup), "user_id"]
+    ok = users.loc[~deleted_by(users, t) & (users["signup_date_kst"] <= oldest_signup), "user_id"]
     return pd.Index(sorted(set(active) & set(ok)), name="user_id")
 
 
@@ -492,11 +507,11 @@ def gap_by_artist_combo(data: dict, scored: pd.DataFrame) -> pd.DataFrame:
 
 
 def population_check(data: dict) -> dict:
-    """마지막 날짜 기준 인원 검산: (active 이면서 탈퇴자 제외) = 모집단 + 가입 14일 미만 제외 인원."""
+    """마지막 날짜 기준 인원 검산: (active 이면서 그날까지 탈퇴하지 않음) = 모집단 + 가입 14일 미만 제외 인원."""
     t = data["daily"]["activity_date_kst"].max()
     daily, users = data["daily"], data["users"]
     active = set(daily.loc[(daily["activity_date_kst"] == t) & (daily["activity_status"] == "active"), "user_id"])
-    not_deleted = set(users.loc[~users["is_deleted"].astype(bool), "user_id"])
+    not_deleted = set(users.loc[~deleted_by(users, t), "user_id"])
     population = set(select_population(data, t))
     return {"ref_date": t, "active_not_deleted": len(active & not_deleted), "population": len(population),
             "excluded_short_tenure": len((active & not_deleted) - population)}
