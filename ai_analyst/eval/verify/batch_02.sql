@@ -1,6 +1,7 @@
 -- FANLOG 평가 후보 확인용 SQL, 두 번째 묶음 (10문항)
 --
 -- 이 파일은 정답이 아니다. SQL 은 AI(Claude Code)가 썼고 실행하지 않았다. 사람이 DBeaver(읽기 전용 계정 fanlog_ro)에서 실행해 확인한다.
+-- 2026-12-25 에 사람이 문장 30개를 표 하나로 합쳐 실행했다. 10문항 모두 ref 와 check 가 같았고 trap 은 달랐다. 값은 VERIFY_CHECKLIST.md 에 있다.
 -- 문항마다 세 문장이 있다. 첫 열 label 로 어떤 결과인지 구분한다.
 --   Qnn_ref   : 기준 SQL (candidates.yaml 의 reference_sql 에 label 열만 붙였다)
 --   Qnn_check : 다른 테이블이나 경로로 같은 값을 구하는 독립 확인. ref 와 같아야 한다
@@ -48,7 +49,7 @@ ORDER BY activities DESC;
 
 -- ============================== 조인 ==============================
 
--- [Q13] 국가 그룹별 구매 건수는 어떻게 돼?
+-- [Q13] 국가 그룹별 구매 건수는 어떻게 돼? 탈퇴 처리된 사용자의 주문도 포함해줘.
 SELECT 'Q13_ref' AS label, u.country_group, COUNT(*) AS purchases
 FROM fact_order o
 JOIN dim_user u ON u.user_id = o.user_id
@@ -71,7 +72,7 @@ JOIN dim_user u ON u.user_id = o.user_id
 GROUP BY u.country_group
 ORDER BY purchases DESC;
 
--- [Q16] 유입 채널별로 현재 메시지 구독을 유지 중인 팬이 몇 명인지 알려줘. 탈퇴한 사용자는 빼고.
+-- [Q16] 유입 채널별로 현재 메시지 구독을 유지 중인 팬이 몇 명인지 알려줘. 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고.
 SELECT 'Q16_ref' AS label, u.acquisition_channel, COUNT(DISTINCT s.user_id) AS subscribers
 FROM fact_message_subscription s
 JOIN dim_user u ON u.user_id = s.user_id
@@ -122,7 +123,7 @@ SELECT 'Q18_trap' AS label, SUM(order_amount) AS refund_total
 FROM fact_order
 WHERE status IN ('refunded', 'partially_refunded');
 
--- [Q22] 마지막 날짜 기준으로 이탈 위험(at_risk)이거나 휴면(dormant)인 팬은 합쳐서 몇 명이야?
+-- [Q22] 마지막 날짜 기준으로 이탈 위험(at_risk)이거나 휴면(dormant)인 팬은 합쳐서 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고.
 SELECT 'Q22_ref' AS label, COUNT(DISTINCT m.user_id) AS fans
 FROM mart_user_daily m
 JOIN dim_user u ON u.user_id = m.user_id
@@ -171,7 +172,7 @@ SELECT 'Q28_trap' AS label, COUNT(*) AS contents
 FROM dim_content
 WHERE date_trunc('month', published_date_kst) = date_trunc('month', (NOW() AT TIME ZONE 'Asia/Seoul')::date);
 
--- [Q29] 2026년 1월에 새로 생긴 팔로우는 몇 건이야?
+-- [Q29] 한국시간 기준 2026년 1월에 새로 생긴 팔로우는 몇 건이야? 나중에 해제한 것도 포함해줘.
 SELECT 'Q29_ref' AS label, COUNT(*) AS follows
 FROM bridge_user_artist_follow
 WHERE (followed_at_utc AT TIME ZONE 'Asia/Seoul')::date BETWEEN DATE '2026-01-01' AND DATE '2026-01-31';
@@ -189,7 +190,7 @@ WHERE (followed_at_utc AT TIME ZONE 'UTC')::date BETWEEN DATE '2026-01-01' AND D
 
 -- ============================== 함정 ==============================
 
--- [Q31] 장바구니에 담은 건 중에서 구매까지 이어진 비율을 하나의 값으로만 알려줘.
+-- [Q31] 장바구니에 담은 팬과 상품 조합 중에서 구매 완료(전액·부분 환불 주문은 모두 제외)까지 이어진 비율을 하나의 값으로만 알려줘.
 SELECT 'Q31_ref' AS label, ROUND(COUNT(*) FILTER (WHERE reached_purchase)::numeric / COUNT(*), 4) AS cart_to_purchase_rate
 FROM mart_commerce_funnel
 WHERE reached_add_to_cart;
@@ -218,7 +219,7 @@ SELECT 'Q31_trap' AS label, ROUND(COUNT(*) FILTER (WHERE reached_purchase)::nume
 FROM mart_commerce_funnel
 WHERE is_closed_funnel_complete;
 
--- [Q33] 분석 기간 중에 하루라도 휴면 상태였던 팬은 몇 명이야?
+-- [Q33] 분석 기간 중에 하루라도 휴면 상태였던 팬은 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고.
 SELECT 'Q33_ref' AS label, COUNT(DISTINCT m.user_id) AS fans
 FROM mart_user_daily m
 JOIN dim_user u ON u.user_id = m.user_id

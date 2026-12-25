@@ -14,9 +14,9 @@
 
 | # | 주장 | 값 | 근거 | 상태 |
 |---|---|---|---|---|
-| A1 | pytest 테스트 수 | 1318개, 전부 통과 | `python -m pytest -q` 와 `--collect-only -q` 를 2026-12-23 에 실행 (1318 passed, 1318 collected) | 확인함 |
+| A1 | pytest 테스트 수 | 1348개, 전부 통과 | `python -m pytest -q`(파일을 세 묶음으로 나눠 실행: 561 + 138 + 649 passed)와 `--collect-only -q`(1348 collected)를 2026-12-25 에 실행 | 확인함 |
 | A2 | 테스트는 실제 DB 와 OpenAI 를 부르지 않는다 | mock | CLAUDE.md "현재 상태", tests/ 의 가짜 부품 사용. 전체 실행이 DB 없이 18초 안팎에 끝난다 | 확인함 |
-| A3 | 파일별 테스트 수 | sql_guard 136, text2sql 107, actions 93, agent 60, tools 52, timeouts 40, churn 43, safety 37, numcheck 32, llm 25, main 15, db 9, ui_app 54, ui_view 55, ui_integration 29, eval_candidates 258, eval_grading 66, eval_questions 70, eval_run 44, eval_ablation 41, eval_report 33, eval_exposure 14, eval_gitignore 5 | `--collect-only -q` 출력에서 복사 (합계 1318) | 확인함 |
+| A3 | 파일별 테스트 수 | sql_guard 136, text2sql 107, actions 93, agent 60, tools 52, timeouts 40, churn 43, safety 37, numcheck 32, llm 25, main 15, db 9, ui_app 54, ui_view 55, ui_integration 29, eval_candidates 288, eval_grading 66, eval_questions 70, eval_run 44, eval_ablation 41, eval_report 33, eval_exposure 14, eval_gitignore 5 | `--collect-only -q` 출력에서 복사 (합계 1348) | 확인함 |
 | A4 | 코드 분량 | app/ 12개 파일 2,437줄, ui/ 3개 파일 550줄, eval/ 7개 파일 1,028줄, scripts/ 77줄 (빈 `__init__` 제외, `wc -l` 기준) | `wc -l` 출력 | 확인함 |
 | A5 | 브랜치와 커밋 | feature/ai-analyst, 최근 커밋 "merge: eval harness into feature/ai-analyst" | `git branch --show-current`, `git log --oneline` | 확인함 |
 | A6 | GitHub 에 올렸다 | - | 담당자 확인 (네트워크 명령을 쓰지 않아 직접 보지 않았다) | 확인함 (담당자 확인) |
@@ -102,7 +102,7 @@
 | F2 | 개발용 6문항 결과 | 6/6 일치, 재시도 0회, 호출 7회 (2026-11-11, Day 2 버전) | eval_notes.md "Day 2 버전 재확인" | 확인함 |
 | F3 | 6/6 은 일반화 성능의 근거가 아니다 | 정의를 이 질문들에 맞춰 고쳤다 | eval_notes.md "이 6문항의 성격" | 확인함 |
 | F4 | 후보 질문 | 40문항. 단순 집계 8, 조인 8, 지표 정의 7, 기간 해석 6, 함정 6, 거절 5. 정의 미확정 2(Q17, Q21) | eval/candidates.yaml 을 코드로 셈, eval/PROGRESS.md | 확인함 |
-| F5 | 사람이 확인해 verified: true 인 문항 | Q25, Q35 두 개뿐. 나머지 38개는 false | eval/candidates.yaml 을 코드로 셈, tests/test_eval_candidates.py `VERIFIED_IDS` | 확인함 |
+| F5 | 사람이 확인해 verified: true 인 문항 | 17개: Q02, Q05, Q07, Q13, Q14, Q16, Q18, Q19, Q22, Q25, Q27, Q28, Q29, Q31, Q32, Q33, Q35. 나머지 23개(거절 5문항 포함)는 false | eval/candidates.yaml 을 코드로 셈, tests/test_eval_candidates.py `VERIFIED_IDS` | 확인함 |
 | F6 | Q25, Q35 확인 내용 | Q25 = 90, Q35 = 7, 둘 다 이벤트 테이블로 독립 확인해 일치. Q35 는 UTC 로 자르면 12건 | eval/candidates.yaml 의 verification, eval/verify/VERIFY_CHECKLIST.md (담당자가 DBeaver 로 확인, 2026-11-13) | 확인함 (담당자 확인) |
 | F7 | questions.yaml 과 dev_drafts.yaml | 개발용 2문항 + 4문항, 모두 verified: false | 두 파일을 코드로 읽음 | 확인함 |
 | F8 | 실제 평가 실행 | 0회. eval/results/ 에 결과 파일 없음 | `ls eval/results` (비어 있음), eval/README.md, 담당자 확인 | 확인함 |

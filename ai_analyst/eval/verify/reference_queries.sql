@@ -77,7 +77,7 @@ JOIN dim_artist a ON a.artist_id = c.artist_id
 GROUP BY a.artist_name
 ORDER BY total_views DESC;
 
--- [Q13] 국가 그룹별 구매 건수는 어떻게 돼?
+-- [Q13] 국가 그룹별 구매 건수는 어떻게 돼? 탈퇴 처리된 사용자의 주문도 포함해줘.
 SELECT u.country_group, COUNT(*) AS purchases
 FROM fact_order o
 JOIN dim_user u ON u.user_id = o.user_id
@@ -100,7 +100,7 @@ JOIN dim_artist a ON a.artist_id = c.artist_id
 GROUP BY a.artist_type
 ORDER BY contents DESC;
 
--- [Q16] 유입 채널별로 현재 메시지 구독을 유지 중인 팬이 몇 명인지 알려줘. 탈퇴한 사용자는 빼고.
+-- [Q16] 유입 채널별로 현재 메시지 구독을 유지 중인 팬이 몇 명인지 알려줘. 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고.
 SELECT u.acquisition_channel, COUNT(DISTINCT s.user_id) AS subscribers
 FROM fact_message_subscription s
 JOIN dim_user u ON u.user_id = s.user_id
@@ -139,7 +139,7 @@ LEFT JOIN mart_user_daily w1
 WHERE w0.had_core_activity
   AND w0.activity_date_kst BETWEEN DATE '2026-01-01' AND DATE '2026-01-07';
 
--- [Q22] 마지막 날짜 기준으로 이탈 위험(at_risk)이거나 휴면(dormant)인 팬은 합쳐서 몇 명이야?
+-- [Q22] 마지막 날짜 기준으로 이탈 위험(at_risk)이거나 휴면(dormant)인 팬은 합쳐서 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고.
 SELECT COUNT(DISTINCT m.user_id) AS fans
 FROM mart_user_daily m
 JOIN dim_user u ON u.user_id = m.user_id
@@ -182,7 +182,7 @@ SELECT COUNT(*) AS contents
 FROM dim_content
 WHERE date_trunc('month', published_date_kst) = (SELECT date_trunc('month', MAX(published_date_kst)) FROM dim_content);
 
--- [Q29] 2026년 1월에 새로 생긴 팔로우는 몇 건이야?
+-- [Q29] 한국시간 기준 2026년 1월에 새로 생긴 팔로우는 몇 건이야? 나중에 해제한 것도 포함해줘.
 SELECT COUNT(*) AS follows
 FROM bridge_user_artist_follow
 WHERE (followed_at_utc AT TIME ZONE 'Asia/Seoul')::date BETWEEN DATE '2026-01-01' AND DATE '2026-01-31';
@@ -192,7 +192,7 @@ SELECT COUNT(*) AS signups
 FROM dim_user
 WHERE signup_date_kst BETWEEN DATE '2026-01-01' AND DATE '2026-03-31';
 
--- [Q31] 장바구니에 담은 건 중에서 구매까지 이어진 비율을 하나의 값으로만 알려줘.
+-- [Q31] 장바구니에 담은 팬과 상품 조합 중에서 구매 완료(전액·부분 환불 주문은 모두 제외)까지 이어진 비율을 하나의 값으로만 알려줘.
 SELECT ROUND(COUNT(*) FILTER (WHERE reached_purchase)::numeric / COUNT(*), 4) AS cart_to_purchase_rate
 FROM mart_commerce_funnel
 WHERE reached_add_to_cart;
@@ -204,7 +204,7 @@ JOIN dim_user u ON u.user_id = o.user_id
 WHERE o.status <> 'pending'
   AND u.is_deleted IS NOT TRUE;
 
--- [Q33] 분석 기간 중에 하루라도 휴면 상태였던 팬은 몇 명이야?
+-- [Q33] 분석 기간 중에 하루라도 휴면 상태였던 팬은 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고.
 SELECT COUNT(DISTINCT m.user_id) AS fans
 FROM mart_user_daily m
 JOIN dim_user u ON u.user_id = m.user_id

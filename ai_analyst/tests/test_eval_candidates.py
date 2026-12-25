@@ -15,9 +15,11 @@ SOURCE = "draft-by-claude-code-2026-11-12"
 FIELDS = {"id", "question", "category", "expected_kind", "reference_sql", "reference_note", "trap", "likely_wrong",
           "needs_definition", "heldout_candidate", "guard_ok", "verified", "source"}
 OPTIONAL_FIELDS = {"tolerance", "ordered", "verification"}
-# 사람이 DBeaver 로 확인을 끝낸 문항은 정확히 이 일곱뿐이다 (Q25, Q35 는 2026-11-13, 나머지는 2026-12-23).
+# 사람이 DBeaver 로 확인을 끝낸 문항은 정확히 이 열일곱뿐이다
+# (Q25, Q35 는 2026-11-13, Q02 Q14 Q19 Q27 Q32 는 2026-12-23, 나머지 열 개는 2026-12-25).
 # 다른 문항을 true 로 바꾸면 이 테스트가 실패한다.
-VERIFIED_IDS = ["Q02", "Q14", "Q19", "Q25", "Q27", "Q32", "Q35"]
+VERIFIED_IDS = ["Q02", "Q05", "Q07", "Q13", "Q14", "Q16", "Q18", "Q19", "Q22", "Q25", "Q27", "Q28", "Q29", "Q31", "Q32",
+                "Q33", "Q35"]
 
 # 후보에서 빼야 하는 질문: 개발용 6문항, 이미 쓴 시나리오와 안전 확인 질문, 시맨틱 레이어의 예시 2개
 EXCLUDED_QUESTIONS = (
@@ -166,7 +168,7 @@ def test_candidates_load_through_the_question_schema():
     assert all(q.verified is False for q in questions if q.id not in VERIFIED_IDS)
     assert all(q.verification for q in questions if q.verified)      # true 인 문항에는 확인 근거가 있다
     with pytest.raises(Q.UnverifiedQuestionError) as info:
-        Q.require_verified(questions)  # 나머지 33문항이 미검증이라 40문항 전체는 실제 실행에 쓸 수 없다
+        Q.require_verified(questions)  # 나머지 23문항이 미검증이라 40문항 전체는 실제 실행에 쓸 수 없다
     assert not any(qid in str(info.value) for qid in VERIFIED_IDS) and "Q01" in str(info.value)
     Q.require_verified([q for q in questions if q.id in VERIFIED_IDS])  # 확인한 문항만이면 통과
 
@@ -337,6 +339,23 @@ def test_verification_records_confirmed_on_2026_12_23(qid, value, trap):
     assert v["result_value"] == value and v["independent_check"].startswith("일치") and trap in v["trap_check"]
     # SQL 을 누가 썼는지와, 같은 가상 데이터끼리의 확인이라는 한계를 기록에 남긴다
     assert "SQL 은 AI 가 작성함" in v["method"] and "원본의 독립 검증은 아니다" in v["method"]
+
+
+@pytest.mark.parametrize("qid, value, trap", [
+    ("Q05", "58", "43"), ("Q07", "post 221, message 160, live 31", "artist_post_view 5429"),
+    ("Q13", "domestic 548, overseas_asia 214, overseas_other 117", "1039"),
+    ("Q16", "direct 137, social 128, push 101, search 96", "direct 149"),
+    ("Q18", "3583604", "3947000"), ("Q22", "78", "80"), ("Q28", "28", "0"), ("Q29", "791", "787"),
+    ("Q31", "0.4505", "1.0000"), ("Q33", "56", "326"),
+])
+def test_verification_records_confirmed_on_2026_12_25(qid, value, trap):
+    v = by_id(qid)["verification"]
+    assert set(v) == REQUIRED_VERIFICATION | {"trap_check"}
+    assert v["verified_by"] == "담당자(사람)" and str(v["verified_on"]) == "2026-12-25"
+    assert v["result_value"] == value and v["independent_check"].startswith("일치") and trap in v["trap_check"]
+    assert "SQL 은 AI 가 작성함" in v["method"] and "원본의 독립 검증은 아니다" in v["method"]
+    # Q07, Q28 의 독립 확인은 같은 원본 테이블을 집계한 뷰라서, 그 약점을 기록에 남긴다
+    assert ("독립성이 약하다" in v["independent_check"]) is (qid in ("Q07", "Q28"))
 
 
 def test_q35_reference_note_defines_completed_purchase():

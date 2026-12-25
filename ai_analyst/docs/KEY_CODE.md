@@ -149,7 +149,7 @@ LLM 이 만든 SQL 을 실행하기 전에 sqlglot 으로 파싱해서 검사한
 
 ## 5. 평가: verification 규칙과 오염 방지
 
-**파일과 함수**: `eval/questions.py` 의 `parse_questions`, `_check_verification`, `require_verified`. `eval/exposure.py` 의 `record_exposure`, `contaminated_ids`. `eval/run_eval.py` 의 `main`(실행 관문)과 `run`(하드 상한). 테스트는 `tests/test_eval_questions.py` (65개), `tests/test_eval_exposure.py` (14개), `tests/test_eval_run.py` (44개), `tests/test_eval_candidates.py` (258개).
+**파일과 함수**: `eval/questions.py` 의 `parse_questions`, `_check_verification`, `require_verified`. `eval/exposure.py` 의 `record_exposure`, `contaminated_ids`. `eval/run_eval.py` 의 `main`(실행 관문)과 `run`(하드 상한). 테스트는 `tests/test_eval_questions.py` (70개), `tests/test_eval_exposure.py` (14개), `tests/test_eval_run.py` (44개), `tests/test_eval_candidates.py` (288개).
 
 **30초 설명**
 평가 질문 파일의 문항에는 `verified` 표시가 있다. `true` 로 두려면 사람이 확인한 기록(`verification`: 누가, 언제, 어떤 방법으로, 결과 값, 독립 확인 결과)이 있어야 하고, 없거나 깨져 있으면 로더가 파일을 읽지 않는다. 실행기는 기본이 dry-run 이고, 미검증 문항이 하나라도 있으면 실제 실행을 거부한다. 보류 질문을 처음 평가할 때 시맨틱 레이어 파일의 해시를 기록해 두고, 나중에 해시가 다르면 리포트가 "그 문항은 개발용으로 옮겨야 한다"고 경고한다.
@@ -170,7 +170,7 @@ LLM 이 만든 SQL 을 실행하기 전에 sqlglot 으로 파싱해서 검사한
 
 **예상 질문과 답**
 - Q. 그래서 정확도는 몇 %인가?
-  A. 보류 질문 정확도는 아직 없다. 평가를 실행하지 않았다. 후보 40문항 중 내가 확인을 끝낸 것이 2문항뿐이다. 지금 있는 숫자는 개발용 6문항의 6/6 인데, 정의를 그 질문에 맞춰 고쳤기 때문에 성능의 근거로 쓰지 않는다. 하네스와 규칙을 먼저 만든 이유는 숫자를 내기 전에 그 숫자를 믿을 수 있는 조건부터 정하고 싶었기 때문이다.
+  A. 보류 질문 정확도는 아직 없다. 평가를 실행하지 않았다. 후보 40문항 중 내가 확인을 끝낸 것은 17문항이다. 지금 있는 숫자는 개발용 6문항의 6/6 인데, 정의를 그 질문에 맞춰 고쳤기 때문에 성능의 근거로 쓰지 않는다. 하네스와 규칙을 먼저 만든 이유는 숫자를 내기 전에 그 숫자를 믿을 수 있는 조건부터 정하고 싶었기 때문이다.
 - Q. 후보 질문을 AI 가 썼다면 평가가 모델에 유리하지 않나?
   A. 그 위험이 있다. 질문과 정답 SQL 초안을 쓴 것은 Claude Code 이고, 평가받는 것은 OpenAI 모델이라 같은 모델은 아니다. 그래도 AI 가 쓴 질문은 AI 가 풀기 쉬운 형태일 수 있다. 정답은 사람이 확인한 것만 쓰지만 질문의 난이도와 대표성은 검증하지 못했다. 한계로 적어 둔다.
 
