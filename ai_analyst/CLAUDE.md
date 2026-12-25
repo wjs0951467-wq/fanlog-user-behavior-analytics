@@ -15,9 +15,11 @@ FANLOG DB(PostgreSQL)에 자연어로 질문하면 SQL을 생성·검증·실행
   평가 코드가 feature/ai-analyst 에 합쳐졌다. 사람이 DBeaver 로 확인한 verified 후보 질문은 40문항 중 22문항이고(2026-12-25 기준. 거절 5문항 포함),
   그 22문항으로 첫 평가를 2026-12-25 에 한 번 실행했다(구성 A~D, 88회 호출). 결과와 한계는 README.md "평가 결과", eval/report.md, DESIGN.md 10장.
   이 22문항은 모델에 이미 보였다. 결과를 보고 질문, 정답, 채점 규칙, 시맨틱 레이어를 고치지 않는다.
-  두 번째 평가(v2, 자연스러운 질문 20개, 구성 D)는 판정 기준, 정답 값, 실행기, 리포트까지 준비했고 정식으로는 아직 실행하지 않았다(eval/README.md "두 번째 평가 (v2)").
-  2026-12-25 에 AI 가 돌린 테스트가 실수로 실제 실행을 시작해 H01~H13 이 이미 모델에 보였다(docs/INCIDENTS.md 10번).
-- 테스트: pytest 1598개 통과 (python -m pytest --collect-only -q 로 확인, 2026-12-25. DB 와 LLM 은 mock. tests/conftest.py 가 외부 연결과 진짜 키를 막는다).
+  두 번째 평가(v2, 자연스러운 질문 20개, 구성 D)는 2026-12-25 에 정식 실행하고 사람이 판정했다(38회 호출).
+  의도 일치 7/20, 타당한 해석까지 인정 13/20. v1 과 합치거나 비교하지 않는다. 결과와 한계는 eval/report_v2.md, 개선안은 eval/v2_improvements.md(제안만, 앱은 고치지 않음).
+  첫 실행이 아니다: AI 가 돌린 테스트가 실수로 실제 실행을 시작해 H01~H13 이 먼저 모델에 보였다(docs/INCIDENTS.md 10번).
+  사고로 생긴 eval/results/v2_run_20261225_175318.json 과 로그의 그 답변은 열지 않는다. v2 20문항도 이제 개발용이다.
+- 테스트: pytest 1600개 통과 (python -m pytest --collect-only -q 로 확인, 2026-12-25. DB 와 LLM 은 mock. tests/conftest.py 가 외부 연결과 진짜 키를 막는다).
 - 완료: 보안 점검 수정. SQL 가드레일 우회 4종 차단(CTE 범위, 함수 허용 목록, 행 수 제한, catalog 이름), 사용자 ID 값 기준 가리기
   (app/safety.py), DB 오류 문장 가리기와 200자 제한, 모델 입력 길이 제한, LLM 호출 옵션(재시도 끔, 60초, 출력 상한),
   /ask 질문 길이 제한과 /ask·CLI 호출의 일일 합계 기록. 자세한 내용과 한계는 DESIGN.md 10장.

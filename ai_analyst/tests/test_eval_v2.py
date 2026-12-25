@@ -757,3 +757,36 @@ def test_a_rerun_is_marked_in_the_report(world):
     code, _ = world.run("--confirm-calls", "12", "--rerun-exposed")
     runs = sorted(p for p in first.parent.glob("v2_run_*.json") if not p.stem.endswith("_compare"))
     assert code == 0 and len(runs) == 2 and json.loads(runs[1].read_text(encoding="utf-8"))["already_exposed"] == ["H09", "H10", "H15"]
+
+
+def test_who_judged_and_the_possible_range_are_shown(world):
+    """판정이 갈릴 수 있는 문항을 표시하면, 그 문항만 바뀔 때의 범위가 나온다. 표시하지 않으면 범위를 만들지 않는다."""
+    world.run("--confirm-calls", "12")
+    plain = make_report(world, fill(world, ALL))[2]
+    assert "점수 범위" not in plain and "판정자: (적지 않음)" in plain
+
+    def add(others, judges=("가", "가", "가")):
+        rows = list(csv.DictReader(io.StringIO(fill(world, ALL).read_text(encoding="utf-8-sig"), newline="")))
+        for row, judge in zip(rows, judges, strict=True):
+            row.update({"판정자": judge, "판정일": "2026-12-25", "판정 방법": "추천 뒤 확정", v2_report.DISPUTED: others.get(row["문항"], "")})
+        path = world.tmp / "extra.csv"
+        with open(path, "w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.DictWriter(f, list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        return path
+    code, _, text = make_report(world, add({"H10": v2_review.WRONG, "H15": v2_review.INTENT}))
+    assert code == 0 and "판정자: 가 / 판정일: 2026-12-25 / 방법: 추천 뒤 확정" in text
+    assert "| 의도 일치 | 1/3 = 33.3% (95% 구간 6.1% ~ 79.2%) | 1/3 | 2/3 = 66.7%" in text      # H15 가 의도 일치로 바뀔 때
+    assert "| 타당한 해석 인정 | 1/3 = 33.3% (95% 구간 6.1% ~ 79.2%) | 2/3 | 3/3 = 100.0%" in text  # H10 이 오답 / H15 가 인정될 때
+    assert make_report(world, add({"H10": v2_review.OTHER}))[0] == 2                              # 지금과 같은 판정은 갈리는 것이 아니다
+    assert make_report(world, add({}, judges=("가", "나", "가")))[0] == 2
+
+
+def test_the_saved_report_matches_the_confirmed_verdicts():
+    """git 에 남는 것은 리포트뿐이다(판정표는 git 제외). 문항별 판정을 세어 표의 점수와 같은지 본다."""
+    text = (v2_questions.DEFAULT_QUESTIONS.parent / "report_v2.md").read_text(encoding="utf-8")
+    verdicts = dict(re.findall(r"^\| (H\d\d) \| (의도 일치|다른 해석 인정|오답) \| (?!의도|다른|오답)", text, re.M))
+    count = [list(verdicts.values()).count(v) for v in v2_review.VERDICTS]
+    assert sorted(verdicts) == [q.id for q in REAL] and count == [7, 6, 7]
+    assert "| 7/20 = 35.0%" in text and "| 13/20 = 65.0%" in text and "첫 실행이 아니다" in text

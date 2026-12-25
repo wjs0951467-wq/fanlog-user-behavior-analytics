@@ -14,9 +14,9 @@
 
 | # | 주장 | 값 | 근거 | 상태 |
 |---|---|---|---|---|
-| A1 | pytest 테스트 수 | 1598개, 전부 통과 | `python -m pytest -q`(파일을 세 묶음으로 나눠 실행: 807 + 138 + 653 passed)와 `--collect-only -q`(1598 collected)를 2026-12-25 에 실행 | 확인함 |
+| A1 | pytest 테스트 수 | 1600개, 전부 통과 | `python -m pytest -q`(파일을 세 묶음으로 나눠 실행: 809 + 138 + 653 passed)와 `--collect-only -q`(1600 collected)를 2026-12-25 에 실행 | 확인함 |
 | A2 | 테스트는 실제 DB 와 OpenAI 를 부르지 않는다 | mock | CLAUDE.md "현재 상태", tests/ 의 가짜 부품 사용. 2026-12-25 에 이 말이 틀린 적이 있다: 테스트 하나가 실제 평가를 시작했다 (INCIDENTS.md 10번). 그 뒤로 tests/conftest.py 가 막는다. 전체 실행이 DB 없이 18초 안팎에 끝난다 | 확인함 |
-| A3 | 파일별 테스트 수 | sql_guard 136, text2sql 107, actions 93, agent 60, tools 52, timeouts 40, churn 43, safety 37, numcheck 32, llm 25, main 15, db 9, ui_app 54, ui_view 55, ui_integration 29, eval_candidates 298, eval_grading 83, eval_heldout_v1 38, eval_questions 70, eval_run 49, eval_resume 84, eval_ablation 41, eval_report 47, eval_exposure 14, eval_gitignore 6, eval_v2 77, no_real_calls 4 | `--collect-only -q` 출력에서 복사 (합계 1574) | 확인함 |
+| A3 | 파일별 테스트 수 | sql_guard 136, text2sql 107, actions 93, agent 60, tools 52, timeouts 40, churn 43, safety 37, numcheck 32, llm 25, main 15, db 9, ui_app 54, ui_view 55, ui_integration 29, eval_candidates 298, eval_grading 83, eval_heldout_v1 38, eval_questions 70, eval_run 49, eval_resume 84, eval_ablation 41, eval_report 47, eval_exposure 14, eval_gitignore 6, eval_v2 79, no_real_calls 4 | `--collect-only -q` 출력에서 복사 (합계 1600) | 확인함 |
 | A4 | 코드 분량 | app/ 12개 파일 2,437줄, ui/ 3개 파일 550줄, eval/ 11개 파일 1,631줄, scripts/ 77줄 (빈 `__init__` 제외, `wc -l` 기준) | `wc -l` 출력 | 확인함 |
 | A5 | 브랜치와 커밋 | feature/ai-analyst, 최근 커밋 "merge: eval harness into feature/ai-analyst" | `git branch --show-current`, `git log --oneline` | 확인함 |
 | A6 | GitHub 에 올렸다 | - | 담당자 확인 (네트워크 명령을 쓰지 않아 직접 보지 않았다) | 확인함 (담당자 확인) |
@@ -123,7 +123,15 @@
 | F23 | A 와 B 는 공통 규칙 때문에 일부 날짜 문항에서 불리했다 | A 오답 7개 중 4개(Q25, Q27, Q29, Q35), B 오답 5개 중 1개(Q27) | app/text2sql.py `SYSTEM_RULES`, eval/ablation.py, logs/agent_20261225.jsonl 의 거절 사유 | 확인함 |
 | F24 | 평가의 범위 | 질문은 AI 가 시맨틱 레이어와 프로파일을 보고 씀. 가상 데이터, 모델 1개, 실행 1회. 에이전트 경로와 요약 문장은 평가하지 않음 | eval/candidates.yaml 머리 설명, eval/README.md | 확인함 |
 | F25 | "구매"의 정의가 둘이다 | 시맨틱 레이어는 `status <> 'pending'`(환불 포함), 퍼널 뷰의 reached_purchase 는 `status = 'completed'` | semantic/semantic_layer.yaml `purchase_count`, 저장소 루트의 sql/marts/004_mart_commerce_funnel.sql | 확인함 |
-| F26 | 재시도와 거짓 거절 교정이 정확도를 올린다 | - | 첫 평가에서 한 번도 쓰이지 않았다 (F8) | 근거 없음-삭제 |
+| F26 | 재시도와 거짓 거절 교정이 정확도를 올린다 | - | 두 평가에서 한 번도 쓰이지 않았다 (F8, F27) | 근거 없음-삭제 |
+| F27 | 두 번째 평가(v2) 실행 | 2026-12-25, v2_run_20261225_202124. 사람이 쓴 질문 20개, 구성 D, 모델 1개, LLM 호출 38회, 재시도 0회 | 결과 파일(git 제외)을 코드로 셈, eval/report_v2.md. 실행은 담당자가 했다 | 확인함 |
+| F28 | v2 결과 (Wilson 95%) | 의도 일치 7/20 (18.1~56.7), 타당한 해석까지 인정 13/20 (43.3~81.9) | eval/report_v2.md, tests/test_eval_v2.py `test_the_saved_report_matches_the_confirmed_verdicts` | 확인함 |
+| F29 | v2 판정 | 판정자 1명(담당자). Claude 가 답변과 SQL 을 읽고 추천했고 담당자가 확정 | 담당자 확인, eval/report_v2.md | 확인함 (담당자 확인) |
+| F30 | v2 점수 범위 | H02, H04, H07, H13 의 판정이 바뀌면 의도 일치 7~8, 인정 12~16 | eval/v2_report.py `score_range` 로 계산 | 확인함 |
+| F31 | v2 는 첫 실행이 아니다 | 사고로 H01~H13 이 먼저 모델에 보였다. 그 답변은 읽지 않았고, 정식 실행은 커밋 217aab0(20:21:16)에 미리 적은 뒤 20:21:24 에 시작했다 | docs/INCIDENTS.md 10번, git log, 결과 파일의 started_at | 확인함 |
+| F32 | v2 문항별 한계 | H07 은 기준이 엄격했다. H15 는 정답 값이 프롬프트에 있다. H17 은 보조 비교값(탈퇴한 팬 제외)을 구하지 못했다 | eval/report_v2.md, 비교 파일의 skipped | 확인함 |
+| F33 | v1 과 v2 를 비교해 나아졌다거나 나빠졌다고 말하기 | - | 질문과 채점 방법이 다르다 | 근거 없음-삭제 |
+| F34 | 팬 연결 검사의 시험 결과 | v2 18개 중 1개(H17), v1 62개 중 0개가 걸림 | 앱 밖의 시험용 스크립트로 확인. 저장소에 없고 앱에도 넣지 않았다. eval/v2_improvements.md | 확인함 (제안 단계) |
 
 ## 7. 실제 모델로 돌려 본 기록 (로컬 로그 기준)
 
