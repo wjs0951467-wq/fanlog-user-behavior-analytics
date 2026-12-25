@@ -26,7 +26,7 @@ SELECT 'Q05_trap' AS label, COUNT(*) AS refunded_orders
 FROM fact_order
 WHERE status = 'refunded';
 
--- [Q07] 아티스트 쪽에서 올린 소통 활동은 종류별로 몇 건이야?
+-- [Q07] 아티스트 쪽에서 올린 소통 활동은 종류별로 몇 건이야? 종류 이름은 데이터에 저장된 값 그대로 적어줘.
 SELECT 'Q07_ref' AS label, activity_type, COUNT(*) AS activities
 FROM fact_artist_activity
 GROUP BY activity_type
@@ -190,7 +190,7 @@ WHERE (followed_at_utc AT TIME ZONE 'UTC')::date BETWEEN DATE '2026-01-01' AND D
 
 -- ============================== 함정 ==============================
 
--- [Q31] 장바구니에 담은 팬과 상품 조합 중에서 구매 완료(전액·부분 환불 주문은 모두 제외)까지 이어진 비율을 하나의 값으로만 알려줘.
+-- [Q31] 장바구니에 담은 팬과 상품 조합 중에서 구매 완료(전액·부분 환불 주문은 모두 제외)까지 이어진 비율을 하나의 값으로만 알려줘. 0과 1 사이의 값으로, 소수 넷째 자리까지 반올림해줘.
 SELECT 'Q31_ref' AS label, ROUND(COUNT(*) FILTER (WHERE reached_purchase)::numeric / COUNT(*), 4) AS cart_to_purchase_rate
 FROM mart_commerce_funnel
 WHERE reached_add_to_cart;

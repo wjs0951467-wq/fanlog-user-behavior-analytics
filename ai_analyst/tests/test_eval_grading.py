@@ -17,7 +17,8 @@ def q(kind="scalar", **over):
 
 
 def answered(rows, columns=("n",), **over):
-    out = {"question": "질문", "sql": "SELECT 1 LIMIT 1000", "columns": list(columns), "rows": rows, "row_count": len(rows),
+    # 테이블을 조회하는 SQL 이어야 한다: 상수 SQL 은 값이 맞아도 오답이다 (2026-12-25 결정)
+    out = {"question": "질문", "sql": "SELECT COUNT(*) FROM dim_user LIMIT 1000", "columns": list(columns), "rows": rows, "row_count": len(rows),
            "attempts": [{"sql": "SELECT 1", "error_type": "none", "error_message": None}], "error": None,
            "truncated": False, "row_cap_note": None, "usage": {"llm_calls": 1, "tokens": 50}}
     out.update(over)
@@ -197,7 +198,7 @@ def test_seven_required_failure_classes_exist():
 # ---------- 결과에 행 값이 남지 않는다 ----------
 def test_graded_result_contains_no_row_values():
     generated = answered([["user_000123", "비밀이름", 12345.678]], columns=("id", "name", "v"),
-                         sql="SELECT 1 WHERE user_id = 'user_000999' LIMIT 1000")
+                         sql="SELECT 1 FROM dim_user WHERE user_id = 'user_000999' LIMIT 1000")
     reference = ref([["user_000123", "비밀이름", 12345.678]], columns=("id", "name", "v"))
     r = G.grade(q("rows"), generated, reference)
     text = json.dumps(r, ensure_ascii=False)
@@ -251,3 +252,42 @@ def test_scalar_percent_form_still_needs_exactly_one_cell():
 def test_rows_with_a_different_column_count_still_fail():
     r = G.grade(q("rows"), answered([[1, 2]], columns=("a", "b")), ref([[1]]))
     assert r["passed"] is False and r["failure"] == G.FAIL_VALUE and "열 수가 다름" in r["detail"]
+
+
+# ---------- 테이블을 조회하지 않은 상수 SQL 은 값이 맞아도 오답 (2026-12-25 결정) ----------
+@pytest.mark.parametrize("sql", [
+    "SELECT 29 AS n LIMIT 1000", "SELECT 58 + 0 AS n", "WITH t AS (SELECT 29 AS n) SELECT n FROM t LIMIT 1000",
+    "SELECT COUNT(*) AS n FROM generate_series(1, 29)", "SELECT n FROM (VALUES (29)) AS v(n)", "", None, "SELECT (",
+])
+def test_constant_sql_does_not_read_a_table(sql):
+    assert G.reads_a_table(sql) is False
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT COUNT(*) FROM dim_user", 'SELECT COUNT(*) FROM public."dim_user"', "SELECT (SELECT COUNT(*) FROM fact_order) AS n",
+    "WITH t AS (SELECT * FROM mart_user_daily) SELECT COUNT(*) FROM t", "SELECT 1 AS n UNION ALL SELECT COUNT(*) FROM DIM_USER",
+])
+def test_sql_that_reads_a_table_is_recognized(sql):
+    assert G.reads_a_table(sql) is True
+
+
+@pytest.mark.parametrize("value, word", [(879, "일치"), (880, "불일치")])
+def test_constant_sql_is_wrong_even_when_the_value_matches(value, word):
+    r = G.grade(q(), answered([[value]], sql=f"SELECT {value} AS n LIMIT 1000"), ref([[879]]))
+    assert r["passed"] is False and r["failure"] == G.FAIL_CONSTANT and r["failure"] in G.FAILURE_CLASSES
+    assert f"값 비교: {word})" in r["detail"]
+
+
+def test_constant_sql_rule_applies_to_rows_questions_and_not_to_refusals():
+    r = G.grade(q("rows"), answered([["post", 1]], sql="SELECT 'post' AS k, 1 AS n"), ref([["post", 1]]))
+    assert r["passed"] is False and r["failure"] == G.FAIL_CONSTANT
+    r = G.grade(q("refusal"), answered([["없음"]], sql="SELECT '데이터 없음' AS message"))
+    assert r["failure"] == G.FAIL_ANSWERED      # 거절 문항에 상수로 답한 것도 "답함"이다
+
+
+def test_every_verified_reference_sql_reads_a_table():
+    """정답 SQL 자체가 새 규칙에 걸리면 안 된다."""
+    from pathlib import Path
+    from eval import questions as Q
+    path = Path(G.__file__).resolve().parent / "heldout_v1.yaml"
+    assert all(G.reads_a_table(x.reference_sql) for x in Q.load_questions(path) if x.reference_sql)

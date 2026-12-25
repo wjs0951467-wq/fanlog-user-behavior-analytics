@@ -12,6 +12,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from .files import write_json
+
 ROOT = Path(__file__).resolve().parent.parent
 SEMANTIC_PATH = ROOT / "semantic" / "semantic_layer.yaml"
 PROFILE_PATH = ROOT / "semantic" / "schema_profile.json"
@@ -32,7 +34,10 @@ def load_registry(path) -> dict:
     path = Path(path)
     if not path.exists():
         return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raise ValueError(f"보류 질문 노출 기록을 읽을 수 없다 (JSON 이 아니다): {path}") from None
     if not isinstance(data, dict):
         raise ValueError(f"노출 기록 파일의 모양이 잘못됐다: {path}")
     return data
@@ -47,9 +52,7 @@ def record_exposure(path, question_ids, semantic_sha: str, run_id: str) -> dict:
             registry[qid] = {"first_run": run_id, "semantic_sha256": semantic_sha, "runs": 1}
         else:
             entry["runs"] = int(entry.get("runs", 1)) + 1
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(registry, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, dict(sorted(registry.items())))
     return registry
 
 

@@ -11,10 +11,10 @@ FANLOG DB(PostgreSQL)에 자연어로 질문하면 SQL을 생성·검증·실행
 - 완료: Day 4 A~C단계 (A: 에이전트 루프, 호출 예산, 로그 / B: 도구 3개 ask_data, get_churn_segments, recommend_actions,
   app/actions.py, 숫자 점검 app/numcheck.py, ask() 오류 문장 정리, 표본 수 "검증 불가" 시 코드가 계산한 대안 목록 /
   C: Streamlit 화면 ui/app.py, 세션 한도 30회와 일일 한도 100회).
-- 완료: 시간 제한(DB 연결 5초, 질문 전체 마감 120초)과 평가 코드(eval/: 질문 로더, 채점, 실행기, 비교 실험 구성, 오염 방지, 리포트).
-  평가 코드가 feature/ai-analyst 에 합쳐졌다. 사람이 DBeaver 로 확인한 verified 후보 질문은 40문항 중 17문항이고(2026-12-25 기준. 거절 문항은 없음),
+- 완료: 시간 제한(DB 연결 5초, 질문 전체 마감 120초)과 평가 코드(eval/: 질문 로더, 채점, 실행기, 비교 실험 구성, 오염 방지, 중간 저장과 이어하기, 리포트).
+  평가 코드가 feature/ai-analyst 에 합쳐졌다. 사람이 DBeaver 로 확인한 verified 후보 질문은 40문항 중 22문항이고(2026-12-25 기준. 거절 5문항 포함),
   실제 평가는 한 번도 실행하지 않았다.
-- 테스트: pytest 1348개 통과 (python -m pytest --collect-only -q 로 확인, 2026-12-25. DB 와 LLM 은 mock).
+- 테스트: pytest 1516개 통과 (python -m pytest --collect-only -q 로 확인, 2026-12-25. DB 와 LLM 은 mock).
 - 완료: 보안 점검 수정. SQL 가드레일 우회 4종 차단(CTE 범위, 함수 허용 목록, 행 수 제한, catalog 이름), 사용자 ID 값 기준 가리기
   (app/safety.py), DB 오류 문장 가리기와 200자 제한, 모델 입력 길이 제한, LLM 호출 옵션(재시도 끔, 60초, 출력 상한),
   /ask 질문 길이 제한과 /ask·CLI 호출의 일일 합계 기록. 자세한 내용과 한계는 DESIGN.md 10장.
@@ -22,7 +22,8 @@ FANLOG DB(PostgreSQL)에 자연어로 질문하면 SQL을 생성·검증·실행
   D단계(실제 OpenAI 로 에이전트와 화면을 돌려 보는 것. 사용자가 직접 한다. 2026-11-13 에 개발용 질문 9개로 돌려 봤고
   기록은 eval_notes.md "D단계 첫 실제 호출". 보류 질문이 아니라 개발용이다. llm.py 의 OUTPUT_TOKEN_PARAM 은 수정 뒤 호출이
   성공해 거부되지 않은 것으로 본다. DESIGN.md 10장),
-  E단계(문서 정리), Day 5(보류 질문 평가 실행: verified 17문항을 질문 파일로 옮기는 것이 먼저. 나머지 23문항은 미검증).
+  E단계(문서 정리), Day 5(보류 질문 평가 실행: 평가 파일은 eval/heldout_v1.yaml 22문항, 채점 규칙은
+  eval/README.md 에 고정했다. 실행 범위는 구성 A~D, 최대 132회다. 실행만 남았다).
 - 화면 실행 (ai_analyst 폴더에서, 접속 http://localhost:8502):
   python -m streamlit run ui/app.py --server.port 8502 --server.headless true --server.address localhost
   OpenAI 호출(공용 크레딧)을 쓰므로 외부에 열지 않는다. 제출 버튼을 누를 때만 호출한다.

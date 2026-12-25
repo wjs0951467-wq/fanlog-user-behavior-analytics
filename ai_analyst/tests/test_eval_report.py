@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from eval import exposure, grading, report
+from eval import exposure, format_review, grading, report
 
 SHA_A, SHA_B = "a" * 64, "b" * 64
 
@@ -153,8 +153,8 @@ def test_headline_accuracy_uses_config_d_when_present():
 
 
 # ---------- 오염 경고 ----------
-def registry(*ids, sha=SHA_A):
-    return {qid: {"first_run": "run_1", "semantic_sha256": sha, "runs": 1} for qid in ids}
+def registry(*ids, sha=SHA_A, first_run="run_20261112_093000"):   # 기본은 "이 실행이 첫 실행"
+    return {qid: {"first_run": first_run, "semantic_sha256": sha, "runs": 1} for qid in ids}
 
 
 def test_no_warning_when_the_semantic_layer_is_unchanged():
@@ -231,3 +231,106 @@ def test_every_failure_class_appears_in_the_table_when_it_occurs():
     table = section(report.build_report(run_of(results)), "실패 분류")
     for name in grading.FAILURE_CLASSES:
         assert f"| {name} | 0 | 1 |" in table, name
+
+
+# ---------- 결과를 보기 전에 고정한 규칙 (2026-12-25) ----------
+def refusal(qid, passed=True, config="D"):
+    return {**res(qid, passed=passed, category="거절", config=config, failure=grading.FAIL_ANSWERED), "expected_kind": "refusal"}
+
+
+def labels_for(exposed, clean):
+    return {**{q: "그대로 있음" for q in exposed}, **{q: "없음" for q in clean}}
+
+
+def test_all_and_unexposed_accuracy_are_side_by_side_and_refusals_are_separate():
+    exposed, clean = [f"E{n}" for n in range(6)], [f"C{n}" for n in range(11)]
+    results = [res(q) for q in exposed] + [res(q, passed=n < 8) for n, q in enumerate(clean)] + [refusal("R1"), refusal("R2", False)]
+    acc = section(report.build_report(run_of(results, answer_exposure=labels_for(exposed, clean))), "정확도")
+    assert f"| 보류 | {report.accuracy_text(14, 17)} |" in acc                      # 거절 2문항은 분모에 없다
+    assert f"| 보류 중 정답 노출 없음 | {report.accuracy_text(8, 11)} |" in acc
+    assert f"| 보류 거절 문항 (따로 본다) | {report.accuracy_text(1, 2)} |" in acc
+    assert "14/19" not in acc and "15/19" not in acc
+
+
+def test_derivable_answers_are_not_counted_as_unexposed():
+    text = report.build_report(run_of([res("H1"), res("H2")], answer_exposure={"H1": "유도 가능", "H2": "없음"}))
+    assert "| 보류 중 정답 노출 없음 | 1/1" in section(text, "정확도")
+
+
+def test_a_heldout_question_without_a_label_is_flagged_and_not_counted_as_unexposed():
+    text = report.build_report(run_of([res("H1"), res("H2")], answer_exposure={"H1": "없음"}))
+    assert "문항: H2" in section(text, "경고") and "| 보류 중 정답 노출 없음 | 1/1" in section(text, "정확도")
+
+
+def results_by_config(passes, total=17):
+    return [res(f"H{n}", config=c, passed=n < k) for c, k in passes.items() for n in range(total)]
+
+
+def test_overlapping_intervals_never_claim_a_winner():
+    results = results_by_config({"C": 12, "D": 14})
+    text = report.build_report(run_of(results, configs=["C", "D"], answer_exposure={f"H{n}": "없음" for n in range(17)}))
+    assert "| C - D | 겹침 | 겹침 | 우열을 말하지 않는다 |" in section(text, "비교 실험 (구성별)")
+
+
+def test_a_difference_from_config_a_needs_the_unexposed_questions_too():
+    """A 와의 차이가 노출된 문항에서만 나면 말하지 않는다. 노출 없는 문항에서도 구간이 안 겹치면 말한다."""
+    results = results_by_config({"A": 2, "D": 16})
+    clean = {f"H{n}": "없음" for n in range(17)}
+    table = section(report.build_report(run_of(results, configs=["A", "D"], answer_exposure=clean)), "비교 실험 (구성별)")
+    assert "| A - D | 안 겹침 (뒤가 높음) | 안 겹침 (뒤가 높음) | 차이가 있다 |" in table
+    few = {f"H{n}": ("없음" if n < 3 else "그대로 있음") for n in range(17)}   # 노출 없는 3문항으로는 구간이 겹친다
+    table = section(report.build_report(run_of(results, configs=["A", "D"], answer_exposure=few)), "비교 실험 (구성별)")
+    assert "| A - D | 안 겹침 (뒤가 높음) | 겹침 | 우열을 말하지 않는다 |" in table
+
+
+def test_openai_errors_and_repeated_runs_are_flagged():
+    text = report.build_report(run_of([res("H1", passed=False, failure=grading.FAIL_LLM), res("H2")]),
+                               registry("H2", first_run="run_20260101_000000"), SHA_A)
+    warn = section(text, "경고")
+    assert "OpenAI 오류(시간 초과 포함)로 끝난 채점이 1건" in warn and "오답으로 셌다" in warn
+    assert "첫 실행이 아니다" in warn and "문항: H2" in warn
+
+
+# ---------- 보조 지표: 사람이 표시한 형식 오답 ----------
+REVIEW_RUN = run_of([res("H1"), res("H2", passed=False), res("H3", passed=False, failure=grading.FAIL_CONSTANT)],
+                    answer_exposure={"H1": "없음", "H2": "없음", "H3": "없음"})
+
+
+def write_review(tmp_path, items, **over):
+    data = {"run_id": REVIEW_RUN["run_id"], "reviewed_by": "담당자(사람)", "reviewed_on": "2026-12-26", "items": items}
+    data.update(over)
+    path = tmp_path / "review.yaml"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")   # JSON 은 YAML 이기도 하다
+    return path
+
+
+def test_format_review_is_shown_separately_and_does_not_change_the_accuracy(tmp_path):
+    before = report.build_report(REVIEW_RUN)
+    assert "아직 사람이 표시하지 않았다" in before and "| D | H2 |" in before and "| D | H3 |" not in before
+    marks = format_review.load(write_review(tmp_path, [{"config": "D", "id": "H2", "reason": "추가 열"}]), REVIEW_RUN)
+    after = report.build_report(REVIEW_RUN, review=marks)
+    assert "| D | 1 | 1 | 0 | 0 | 1 |" in section(after, "보조 지표: 값은 맞지만 형식 때문에 오답")
+    assert section(after, "정확도") == section(before, "정확도") and "| 보류 | 1/3" in after
+
+
+@pytest.mark.parametrize("items, over, word", [
+    ([{"config": "D", "id": "H1", "reason": "추가 열"}], {}, "떨어진 문항이 아니다"),        # 이미 통과한 문항
+    ([{"config": "D", "id": "H3", "reason": "추가 열"}], {}, "떨어진 문항이 아니다"),        # 상수 SQL 은 구제하지 않는다
+    ([{"config": "D", "id": "H2", "reason": "그냥"}], {}, "reason"),
+    ([{"config": "D", "id": "H2", "reason": "추가 열"}] * 2, {}, "두 번"),
+    ([], {"run_id": "run_다른실행"}, "다르다"), ([], {"reviewed_by": ""}, "reviewed_by"),
+])
+def test_bad_format_reviews_are_rejected(tmp_path, items, over, word):
+    with pytest.raises(format_review.FormatReviewError, match=word):
+        format_review.load(write_review(tmp_path, items, **over), REVIEW_RUN)
+
+
+def test_cli_accepts_a_review_file(tmp_path):
+    (tmp_path / "run_x.json").write_text(json.dumps(REVIEW_RUN), encoding="utf-8")
+    good = write_review(tmp_path, [{"config": "D", "id": "H2", "reason": "합계 행"}])
+    out = io.StringIO()
+    assert report.main([str(tmp_path / "run_x.json"), "--review", str(good)], out=out) == 0
+    assert "| D | 1 | 0 | 1 | 0 | 1 |" in out.getvalue()
+    out = io.StringIO()
+    bad = write_review(tmp_path, [], run_id="다른 실행")
+    assert report.main([str(tmp_path / "run_x.json"), "--review", str(bad)], out=out) == 2 and "중단" in out.getvalue()

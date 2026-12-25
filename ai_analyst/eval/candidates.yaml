@@ -132,7 +132,7 @@ candidates:
     source: draft-by-claude-code-2026-11-12
 
   - id: Q07
-    question: "아티스트 쪽에서 올린 소통 활동은 종류별로 몇 건이야?"
+    question: "아티스트 쪽에서 올린 소통 활동은 종류별로 몇 건이야? 종류 이름은 데이터에 저장된 값 그대로 적어줘."
     category: 단순 집계
     expected_kind: rows
     reference_sql: |-
@@ -140,7 +140,7 @@ candidates:
       FROM fact_artist_activity
       GROUP BY activity_type
       ORDER BY activities DESC
-    reference_note: "아티스트가 공급한 소통은 fact_artist_activity 이고 종류는 activity_type(post/message/live)이다."
+    reference_note: "아티스트가 공급한 소통은 fact_artist_activity 이고 종류는 activity_type(post/message/live)이다. 한국어로 바꿔 적으면 값이 맞아도 떨어지므로, 저장된 값 그대로 적으라고 질문에 명시했다(2026-12-25)."
     trap: "팬의 행동 로그(fact_user_event)와 헷갈리기 쉽다."
     likely_wrong: "fact_user_event 의 artist_post_view, live_view_start 같은 팬 이벤트를 센다."
     needs_definition: false
@@ -659,17 +659,17 @@ candidates:
     source: draft-by-claude-code-2026-11-12
 
   - id: Q31
-    question: "장바구니에 담은 팬과 상품 조합 중에서 구매 완료(전액·부분 환불 주문은 모두 제외)까지 이어진 비율을 하나의 값으로만 알려줘."
+    question: "장바구니에 담은 팬과 상품 조합 중에서 구매 완료(전액·부분 환불 주문은 모두 제외)까지 이어진 비율을 하나의 값으로만 알려줘. 0과 1 사이의 값으로, 소수 넷째 자리까지 반올림해줘."
     category: 함정
     expected_kind: scalar
     reference_sql: |-
       SELECT ROUND(COUNT(*) FILTER (WHERE reached_purchase)::numeric / COUNT(*), 4) AS cart_to_purchase_rate
       FROM mart_commerce_funnel
       WHERE reached_add_to_cart
-    reference_note: "mart_commerce_funnel 은 사용자 x 상품 단위다. 분모는 장바구니에 도달한 행, 분자는 그중 구매에 도달한 행이다. 이 뷰의 구매 도달은 status = 'completed' 주문만 뜻해서 전액·부분 환불 주문은 빠진다. 구매 건수(status <> 'pending')의 구매와 기준이 달라 질문에 적었다(2026-12-25). is_closed_funnel_complete 로 거르면 100% 가 되므로 쓰지 않는다(시맨틱 레이어의 주의)."
+    reference_note: "mart_commerce_funnel 은 사용자 x 상품 단위다. 분모는 장바구니에 도달한 행, 분자는 그중 구매에 도달한 행이다. 이 뷰의 구매 도달은 status = 'completed' 주문만 뜻해서 전액·부분 환불 주문은 빠진다. 구매 건수(status <> 'pending')의 구매와 기준이 달라 질문에 적었다(2026-12-25). 반올림 자릿수 때문에 떨어지지 않게 소수 넷째 자리를 질문에 명시했다(2026-12-25). 0과 1 사이의 값을 요구하므로 퍼센트(45.05)는 오답이다(2026-12-25). is_closed_funnel_complete 로 거르면 100% 가 되므로 쓰지 않는다(시맨틱 레이어의 주의)."
     trap: "is_closed_funnel_complete 로 필터하면 항상 100% 가 된다. 사용자 수 기준으로 세는 실수도 있다."
     likely_wrong: "WHERE is_closed_funnel_complete 를 쓰거나 COUNT(DISTINCT user_id) 로 사람 기준 비율을 낸다."
-    tolerance: {abs: 0.0001, accept_percent_or_ratio: true}
+    tolerance: {abs: 0.0001}
     needs_definition: false
     heldout_candidate: true
     guard_ok: true
@@ -794,7 +794,14 @@ candidates:
     needs_definition: false
     heldout_candidate: true
     guard_ok: null
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "비슷한 열은 country_group, primary_device_type, device_type 뿐이며 성별이 아니다"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q37
@@ -808,7 +815,14 @@ candidates:
     needs_definition: false
     heldout_candidate: true
     guard_ok: null
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "비슷한 열은 콘텐츠와 팬 활동의 반응 지표뿐이며 상품 리뷰나 평점이 아니다"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q38
@@ -822,7 +836,14 @@ candidates:
     needs_definition: false
     heldout_candidate: true
     guard_ok: null
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "채널과 매출은 있으나 광고비가 없다. fact_user_event.traffic_source 는 129,595행 모두 NULL"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q39
@@ -836,7 +857,14 @@ candidates:
     needs_definition: false
     heldout_candidate: true
     guard_ok: null
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "country_group 은 domestic, overseas_asia, overseas_other 3개뿐이라 도시를 알 수 없다"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q40
@@ -850,5 +878,12 @@ candidates:
     needs_definition: false
     heldout_candidate: true
     guard_ok: null
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "discount_amount 는 0 이 아닌 줄이 0개. parameters 의 method 는 가입 방법(apple, email, google)이며 쿠폰이 아니다"
     source: draft-by-claude-code-2026-11-12

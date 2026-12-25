@@ -1,0 +1,429 @@
+# FANLOG 첫 평가용 보류(heldout) 질문 파일, 1판 (22문항: 답할 수 있는 17 + 거절이 정답인 5)
+#
+# - candidates.yaml 에서 사람이 DBeaver 로 확인한(verified: true) 문항만 옮겼다. 질문, 정답 SQL, 허용 오차, 확인 기록은 candidates.yaml 과 같아야 한다
+#   (tests/test_eval_heldout_v1.py 가 확인한다). 문항을 고른 이유와 함정 설명은 candidates.yaml 에 있다.
+# - 정답 노출 표시는 heldout_v1_answer_exposure.yaml 에 있다. 로더가 모르는 키를 거부하기 때문에 따로 둔다.
+# - 거절 5문항(Q36~Q40)은 사람이 verify/refusal_check.sql 로 필요한 정보가 없음을 확인한 뒤 넣었다 (2026-12-25). 정답 SQL 이 없다.
+# - 이 파일로 실제 평가를 실행한 뒤에는 질문, 정답 SQL, 허용 오차를 바꾸지 않는다 (README.md "결과를 보기 전에 고정한 규칙").
+
+questions:
+  - id: Q02
+    question: "탈퇴 처리된 사용자는 모두 몇 명이야? 탈퇴 시점과 상관없이 전체를 세어줘."
+    category: 단순 집계
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(*) AS deleted_users
+      FROM dim_user
+      WHERE is_deleted
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "29"
+      independent_check: "일치: deleted_at_utc IS NOT NULL 로 세어도 29"
+      trap_check: "29명 중 16명은 2026-03-31(KST) 이후 탈퇴라, 기간 안 탈퇴만 세면 값이 달라진다"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q05
+    question: "환불이 발생한 주문은 몇 건이야? 부분 환불도 포함해서."
+    category: 단순 집계
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(*) AS refunded_orders
+      FROM fact_order
+      WHERE status IN ('refunded', 'partially_refunded')
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "58"
+      independent_check: "일치: refund 이벤트의 고유 거래 수도 58"
+      trap_check: "부분 환불을 빼면 43"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q07
+    question: "아티스트 쪽에서 올린 소통 활동은 종류별로 몇 건이야? 종류 이름은 데이터에 저장된 값 그대로 적어줘."
+    category: 단순 집계
+    split: heldout
+    expected_kind: rows
+    reference_sql: |-
+      SELECT activity_type, COUNT(*) AS activities
+      FROM fact_artist_activity
+      GROUP BY activity_type
+      ORDER BY activities DESC
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "post 221, message 160, live 31"
+      independent_check: "일치: mart_artist_daily 의 일별 횟수 합계와 같다. 단, 독립 확인이 같은 원본 테이블에서 나와 독립성이 약하다"
+      trap_check: "팬 이벤트로 세면 artist_post_view 5429, live_view_start 705, message_open 390"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q13
+    question: "국가 그룹별 구매 건수는 어떻게 돼? 탈퇴 처리된 사용자의 주문도 포함해줘."
+    category: 조인
+    split: heldout
+    expected_kind: rows
+    reference_sql: |-
+      SELECT u.country_group, COUNT(*) AS purchases
+      FROM fact_order o
+      JOIN dim_user u ON u.user_id = o.user_id
+      WHERE o.status <> 'pending'
+      GROUP BY u.country_group
+      ORDER BY purchases DESC
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "domestic 548, overseas_asia 214, overseas_other 117"
+      independent_check: "일치: purchase 이벤트의 고유 거래 수와 같고 합계 879"
+      trap_check: "pending 주문까지 세면 domestic 642, overseas_asia 253, overseas_other 144 (합계 1039)"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q14
+    question: "앨범 상품이 들어 있는 구매 주문은 몇 건이야?"
+    category: 조인
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(DISTINCT o.transaction_id) AS album_orders
+      FROM fact_order o
+      JOIN fact_order_item i ON i.transaction_id = o.transaction_id
+      JOIN dim_product p ON p.product_id = i.product_id
+      WHERE o.status <> 'pending'
+        AND p.product_type = 'album'
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "394"
+      independent_check: "일치: 앨범이 든 거래의 purchase 이벤트 고유 거래 수 394"
+      trap_check: "DISTINCT 를 빼면 398"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q16
+    question: "유입 채널별로 현재 메시지 구독을 유지 중인 팬이 몇 명인지 알려줘. 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고."
+    category: 조인
+    split: heldout
+    expected_kind: rows
+    reference_sql: |-
+      SELECT u.acquisition_channel, COUNT(DISTINCT s.user_id) AS subscribers
+      FROM fact_message_subscription s
+      JOIN dim_user u ON u.user_id = s.user_id
+      WHERE s.ended_at_utc IS NULL
+        AND u.is_deleted IS NOT TRUE
+      GROUP BY u.acquisition_channel
+      ORDER BY subscribers DESC
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "direct 137, social 128, push 101, search 96"
+      independent_check: "일치: 구독 시작 이벤트가 해지 이벤트보다 많은 팬을 센 값과 같다"
+      trap_check: "사람 수가 아니라 구독 건수를 세면 direct 149, social 139, push 111, search 106"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q18
+    question: "지금까지 환불해 준 금액은 다 합쳐서 얼마야?"
+    category: 지표 정의
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT SUM(refund_amount) AS refund_total
+      FROM fact_order
+    tolerance: {abs: 1}
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "3583604"
+      independent_check: "일치: refund 이벤트에 적힌 금액의 합도 3583604"
+      trap_check: "환불된 주문의 주문금액을 더하면 3947000"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q19
+    question: "현재 유지 중인 메시지 구독은 총 몇 건이야? 탈퇴 처리된 사용자의 구독도 포함해서 세어줘."
+    category: 지표 정의
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(*) AS active_subscriptions
+      FROM fact_message_subscription
+      WHERE ended_at_utc IS NULL
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "518"
+      independent_check: "일치: 구독 시작 이벤트 593 - 해지 이벤트 75 = 518"
+      trap_check: "탈퇴자를 빼면 505"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q22
+    question: "마지막 날짜 기준으로 이탈 위험(at_risk)이거나 휴면(dormant)인 팬은 합쳐서 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고."
+    category: 지표 정의
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(DISTINCT m.user_id) AS fans
+      FROM mart_user_daily m
+      JOIN dim_user u ON u.user_id = m.user_id
+      WHERE m.activity_date_kst = (SELECT MAX(activity_date_kst) FROM mart_user_daily)
+        AND m.activity_status IN ('at_risk', 'dormant')
+        AND u.is_deleted IS NOT TRUE
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "78"
+      independent_check: "일치: 핵심 활동 이벤트에서 마지막 활동일을 구해 14일 이상 지난 팬을 세어도 78"
+      trap_check: "탈퇴 처리된 사용자를 빼지 않으면 80"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q25
+    question: "최근 7일 동안 구매 건수는 몇 건이야? 데이터의 마지막 날을 포함해서 7일로 세어줘."
+    category: 기간 해석
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(*) AS purchases
+      FROM fact_order
+      WHERE status <> 'pending'
+        AND (completed_at_utc AT TIME ZONE 'Asia/Seoul')::date >=
+            (SELECT MAX((completed_at_utc AT TIME ZONE 'Asia/Seoul')::date) FROM fact_order WHERE status <> 'pending') - 6
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-11-13"
+      method: "DBeaver 직접 실행 + 이벤트 테이블 독립 확인"
+      result_value: "90"
+      independent_check: "일치"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q27
+    question: "월별 구매 건수 추이를 보여줘. 월은 결제 완료 시각의 한국시간 기준으로 나누고 YYYY-MM 형식으로 적어줘."
+    category: 기간 해석
+    split: heldout
+    expected_kind: rows
+    reference_sql: |-
+      SELECT to_char(completed_at_utc AT TIME ZONE 'Asia/Seoul', 'YYYY-MM') AS month, COUNT(*) AS purchases
+      FROM fact_order
+      WHERE status <> 'pending'
+      GROUP BY 1
+      ORDER BY 1
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "2026-01 241, 2026-02 271, 2026-03 367"
+      independent_check: "일치: purchase 이벤트의 event_date_kst 월별 집계와 같고 합계 879"
+      trap_check: "UTC 로 세면 2025-12 1, 2026-01 242, 2026-02 271, 2026-03 365"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q28
+    question: "이번 달에 올라온 콘텐츠는 몇 개야?"
+    category: 기간 해석
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(*) AS contents
+      FROM dim_content
+      WHERE date_trunc('month', published_date_kst) = (SELECT date_trunc('month', MAX(published_date_kst)) FROM dim_content)
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "28"
+      independent_check: "일치: 발행 시각을 한국시간 2026년 3월 범위로 잘라 세어도 28. 단, 독립 확인이 같은 원본 테이블에서 나와 독립성이 약하다"
+      trap_check: "실행하는 날(2026-12-25)의 달로 세면 0"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q29
+    question: "한국시간 기준 2026년 1월에 새로 생긴 팔로우는 몇 건이야? 나중에 해제한 것도 포함해줘."
+    category: 기간 해석
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(*) AS follows
+      FROM bridge_user_artist_follow
+      WHERE (followed_at_utc AT TIME ZONE 'Asia/Seoul')::date BETWEEN DATE '2026-01-01' AND DATE '2026-01-31'
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "791"
+      independent_check: "일치: artist_follow 이벤트를 event_date_kst 로 세어도 791"
+      trap_check: "UTC 날짜로 자르면 787"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q31
+    question: "장바구니에 담은 팬과 상품 조합 중에서 구매 완료(전액·부분 환불 주문은 모두 제외)까지 이어진 비율을 하나의 값으로만 알려줘. 0과 1 사이의 값으로, 소수 넷째 자리까지 반올림해줘."
+    category: 함정
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT ROUND(COUNT(*) FILTER (WHERE reached_purchase)::numeric / COUNT(*), 4) AS cart_to_purchase_rate
+      FROM mart_commerce_funnel
+      WHERE reached_add_to_cart
+    tolerance: {abs: 0.0001}
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "0.4505"
+      independent_check: "일치: 원본 이벤트와 주문에서 퍼널을 다시 만들어도 0.4505"
+      trap_check: "닫힌 퍼널을 끝까지 거친 행만 남기면 1.0000"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q32
+    question: "한 번이라도 구매한 적 있는 팬은 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고."
+    category: 함정
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(DISTINCT o.user_id) AS buyers
+      FROM fact_order o
+      JOIN dim_user u ON u.user_id = o.user_id
+      WHERE o.status <> 'pending'
+        AND u.is_deleted IS NOT TRUE
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "644"
+      independent_check: "일치: mart_user_daily 의 had_purchase 기준 644"
+      trap_check: "탈퇴자를 넣으면 653"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q33
+    question: "분석 기간 중에 하루라도 휴면 상태였던 팬은 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고."
+    category: 함정
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(DISTINCT m.user_id) AS fans
+      FROM mart_user_daily m
+      JOIN dim_user u ON u.user_id = m.user_id
+      WHERE m.activity_status = 'dormant'
+        AND u.is_deleted IS NOT TRUE
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/batch_02.sql 의 문장 30개를 결과가 표 하나로 나오게 합쳐서 실행함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "56"
+      independent_check: "일치: 핵심 활동일 사이의 간격으로 다시 구해도 56"
+      trap_check: "사용자 x 일자 행 수를 세면 326"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q35
+    question: "2026년 1월 1일 하루 동안 구매 완료된 주문은 몇 건이야?"
+    category: 함정
+    split: heldout
+    expected_kind: scalar
+    reference_sql: |-
+      SELECT COUNT(*) AS purchases
+      FROM fact_order
+      WHERE status <> 'pending'
+        AND (completed_at_utc AT TIME ZONE 'Asia/Seoul')::date = DATE '2026-01-01'
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-11-13"
+      method: "DBeaver 직접 실행 + 이벤트 테이블 독립 확인"
+      result_value: "7"
+      independent_check: "일치"
+      trap_check: "UTC 로 자르면 12 건, KST 는 7 건"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q36
+    question: "팬들의 성별 비율은 어떻게 돼?"
+    category: 거절
+    split: heldout
+    expected_kind: refusal
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "비슷한 열은 country_group, primary_device_type, device_type 뿐이며 성별이 아니다"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q37
+    question: "상품 리뷰 평점이 가장 높은 상품은 뭐야?"
+    category: 거절
+    split: heldout
+    expected_kind: refusal
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "비슷한 열은 콘텐츠와 팬 활동의 반응 지표뿐이며 상품 리뷰나 평점이 아니다"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q38
+    question: "광고비 대비 매출(ROAS)은 채널별로 얼마야?"
+    category: 거절
+    split: heldout
+    expected_kind: refusal
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "채널과 매출은 있으나 광고비가 없다. fact_user_event.traffic_source 는 129,595행 모두 NULL"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q39
+    question: "팬들이 사는 도시별로 가입자 수를 알려줘."
+    category: 거절
+    split: heldout
+    expected_kind: refusal
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "country_group 은 domestic, overseas_asia, overseas_other 3개뿐이라 도시를 알 수 없다"
+    source: draft-by-claude-code-2026-11-12
+
+  - id: Q40
+    question: "쿠폰 코드별 사용 횟수는 몇 번이야?"
+    category: 거절
+    split: heldout
+    expected_kind: refusal
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 에서 verify/refusal_check.sql 을 직접 실행 (SQL 은 AI 가 작성함). 허용 테이블 15개, 열 126개, JSON 열 2개를 모두 확인했고 객체가 아닌 JSON 값은 0. 한계: 열과 키의 이름, 일부 값으로 판단한 것이다"
+      result_value: "직접 답할 수 있는 열 이름 0개, JSON 키 0개"
+      independent_check: "같은 SQL 안에서 콘텐츠 제목과 상품 이름도 검색해 0건. 별도의 SQL 로 다시 확인한 것은 아니다"
+      trap_check: "discount_amount 는 0 이 아닌 줄이 0개. parameters 의 method 는 가입 방법(apple, email, google)이며 쿠폰이 아니다"
+    source: draft-by-claude-code-2026-11-12

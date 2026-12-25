@@ -33,7 +33,7 @@ def write_questions(tmp_path, items):
 
 
 def answered(value=10, calls=1):
-    return {"question": "q", "sql": "SELECT 1 LIMIT 1000", "columns": ["n"], "rows": [[value]], "row_count": 1,
+    return {"question": "q", "sql": "SELECT COUNT(*) FROM dim_user LIMIT 1000", "columns": ["n"], "rows": [[value]], "row_count": 1,
             "summary": None, "attempts": [{"sql": "SELECT 1", "error_type": "none", "error_message": None}],
             "error": None, "usage": {"llm_calls": calls, "tokens": 40}}
 
@@ -49,7 +49,7 @@ class Fakes:
 
     def __init__(self, replies=None, reference=(["n"], [[10]])):
         self.replies, self.reference = replies or {}, reference
-        self.asked, self.references, self.logged = [], [], []
+        self.asked, self.references, self.logged, self.preflights = [], [], [], 0
 
     def ask(self, question):
         self.asked.append(question)
@@ -67,8 +67,12 @@ class Fakes:
     def log(self, out):
         self.logged.append(out)
 
+    def preflight(self):
+        self.preflights += 1
+
     def deps(self):
-        return {"ask_fn": self.ask, "reference_fn": self.ref, "log_fn": self.log, "now": NOW}
+        return {"preflight_fn": self.preflight, "sleep_fn": lambda seconds: None,  # 실제로 기다리지 않는다
+                 "ask_fn": self.ask, "reference_fn": self.ref, "log_fn": self.log, "now": NOW}
 
 
 def call(argv, env=None, fakes=None):
@@ -185,7 +189,8 @@ def test_a_confirmed_run_asks_grades_logs_and_saves(tmp_path):
     assert code == 0 and fakes.asked == ["H1 질문", "D1 질문", "R1 질문"]
     assert len(fakes.logged) == 3                      # 질문마다 일일 합계 로그에 남긴다
     assert len(fakes.references) == 2                  # 거절 문항에는 정답 SQL 이 없다
-    assert "호출 4회 / 상한 9회" in text and "통과 2/3" in text
+    assert "호출 4회 / 상한 9회" in text
+    assert "구성 D: 답할 수 있는 문항 통과 1/2, 거절 문항 통과 1/1" in text   # 거절 문항은 합치지 않는다
 
     record = json.loads(result_files(tmp_path)[0].read_text(encoding="utf-8"))
     assert record["run_id"] == "run_20261112_093000" and "model" in record
@@ -347,3 +352,56 @@ def test_default_reference_goes_through_the_guard(monkeypatch):
     with pytest.raises(Exception):
         run_eval.default_reference("DELETE FROM dim_user")
     assert len(seen) == 1                                  # 막힌 SQL 은 DB 까지 가지 않는다
+
+
+# ---------- 정답 노출 표시 (질문 파일 옆의 _answer_exposure.yaml) ----------
+def write_labels(tmp_path, labels):
+    entries = {qid: {"level": level, "where": "테스트"} for qid, level in labels.items()}
+    (tmp_path / "questions_answer_exposure.yaml").write_text(
+        yaml.safe_dump({"answer_exposure": entries}, allow_unicode=True), encoding="utf-8")
+
+
+def test_answer_exposure_labels_are_saved_with_the_run_and_never_reach_the_model(tmp_path):
+    write_labels(tmp_path, {"H1": "그대로 있음", "H2": "없음", "H9": "없음"})
+    code, _, fakes = call(args_for(tmp_path, [item("H1"), item("H2")], "--confirm-calls", "6"), env=ALLOW)
+    record = json.loads(result_files(tmp_path)[0].read_text(encoding="utf-8"))
+    assert code == 0 and record["answer_exposure"] == {"H1": "그대로 있음", "H2": "없음"}   # 이번에 고른 문항만
+    assert record["questions_file"] == "questions.yaml"
+    assert fakes.asked == ["H1 질문", "H2 질문"]          # 모델에는 질문 문장만 간다
+
+
+def test_a_question_without_an_answer_exposure_label_blocks_the_real_run(tmp_path):
+    write_labels(tmp_path, {"H1": "없음"})
+    items = [item("H1"), item("H2"), item("R1", kind="refusal")]
+    code, text, fakes = call(args_for(tmp_path, items, "--confirm-calls", "9"), env=ALLOW)
+    assert code == run_eval.EXIT_REFUSED and "정답 노출 표시가 없는 문항이 있다: H2" in text and fakes.asked == []
+
+
+def test_a_broken_label_file_stops_before_anything_runs(tmp_path):
+    write_labels(tmp_path, {"H1": "모름"})
+    code, text, fakes = call(args_for(tmp_path, [item("H1")], "--confirm-calls", "3"), env=ALLOW)
+    assert code == run_eval.EXIT_REFUSED and "level" in text and fakes.asked == []
+
+
+# ---------- OpenAI 오류: 다시 실행하지 않고 오답으로 센다 ----------
+def test_an_openai_error_is_not_retried_and_counts_as_a_failure(monkeypatch):
+    """구성 D 에도 OpenAI 오류의 재시도는 없다. 호출 1회를 쓰고 오답이 된다. 다음 문항은 계속 실행한다."""
+    calls = []
+
+    def broken(system, messages, json_mode=False):
+        calls.append(1)
+        raise TimeoutError("요청 시간 초과")
+
+    monkeypatch.setattr(text2sql, "complete", broken)
+    outcome = run_eval.run(parse_questions([item("H1"), item("H2")]), ["D"], 6, run_eval.default_ask, Fakes().ref, lambda out: None)
+    assert len(calls) == 2 and outcome["calls_used"] == 2
+    assert [(r["passed"], r["failure"]) for r in outcome["results"]] == [(False, grading.FAIL_LLM)] * 2
+
+
+def test_the_daily_limit_of_the_screen_does_not_stop_the_runner(monkeypatch, tmp_path):
+    """일일 한도는 화면(ui)만 막는다. 실행기는 이 환경변수를 읽지 않고 --confirm-calls / --max-calls 로만 멈춘다."""
+    env = {**ALLOW, view.DAILY_LIMIT_ENV: "1"}
+    monkeypatch.setenv(view.DAILY_LIMIT_ENV, "1")
+    items = [item(f"H{n}") for n in range(1, 4)]
+    code, _, fakes = call(args_for(tmp_path, items, "--confirm-calls", "9"), env=env)
+    assert code == 0 and len(fakes.asked) == 3

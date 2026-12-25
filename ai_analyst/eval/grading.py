@@ -13,7 +13,11 @@ import math
 from datetime import date, datetime, time
 from decimal import Decimal
 
+import sqlglot
+from sqlglot import exp
+
 from app.safety import mask_ids, mask_rows
+from app.sql_guard import ALLOWED_TABLES
 
 # 실패 분류 (리포트의 표에 이 이름 그대로 나온다)
 FAIL_VALUE = "값 불일치"
@@ -23,11 +27,13 @@ FAIL_PARSE = "파싱 실패"
 FAIL_FALSE_REFUSAL = "거짓 거절"
 FAIL_ANSWERED = "거절해야 하는데 답함"
 FAIL_CALL_LIMIT = "호출 상한 초과"
+FAIL_CONSTANT = "테이블 미조회 (상수 SQL)"  # 2026-12-25 결정: 값이 맞아도 오답이다
 # 아래 셋은 지시에 없던 분류다. 위 일곱 가지에 억지로 넣으면 원인을 잘못 읽게 되어 따로 두었다.
 FAIL_LLM = "LLM 오류"                    # API 오류, 출력 상한 소진 등 (SQL 품질과 무관)
 FAIL_REFERENCE = "정답 SQL 실행 실패"     # 모델이 아니라 평가셋의 문제
 FAIL_OTHER = "기타 오류"
 FAILURE_CLASSES = (FAIL_VALUE, FAIL_GUARD, FAIL_DB, FAIL_PARSE, FAIL_FALSE_REFUSAL, FAIL_ANSWERED, FAIL_CALL_LIMIT,
+                   FAIL_CONSTANT,
                    FAIL_LLM, FAIL_REFERENCE, FAIL_OTHER)
 
 # ask() 의 error 문자열 머리말 -> 실패 분류 (DESIGN.md 4장의 응답 계약)
@@ -167,6 +173,21 @@ def compare_rows(generated_rows, reference_rows, tolerance: dict, ordered: bool 
     return False, "값이 다름"
 
 
+def reads_a_table(sql) -> bool:
+    """SQL 이 허용 테이블을 하나라도 조회하는가.
+
+    왜 필요한가: 값 프로파일에 정답 숫자가 그대로 있는 문항이 있다. "SELECT 29" 처럼 그 숫자를 옮겨 적기만 해도 값은 맞지만,
+    데이터를 조회해 답한 것이 아니다. 가드레일은 상수 SQL 을 막지 않는다(읽기 전용이라 위험하지 않다). 그래서 채점에서 걸러낸다.
+    CTE 이름은 세지 않는다 (가드레일이 허용 테이블과 같은 이름의 CTE 를 막으므로 이름만 보면 된다). 읽지 못한 SQL 은 조회하지 않은 것으로 본다.
+    한계: 테이블을 FROM 에 적기만 하고 상수를 내는 SQL("SELECT 29 FROM dim_user LIMIT 1")은 잡지 못한다. 사람이 generated_sql 을 봐야 한다.
+    """
+    try:
+        tree = sqlglot.parse_one(sql or "", read="postgres")
+    except sqlglot.errors.SqlglotError:
+        return False
+    return tree is not None and any(t.name.lower() in ALLOWED_TABLES for t in tree.find_all(exp.Table))
+
+
 # ---------- ask() 결과 분류 ----------
 def classify(out: dict) -> str:
     """ask() 의 결과를 answered / refused / 실패 분류 중 하나로 바꾼다."""
@@ -237,6 +258,9 @@ def grade(question, out: dict, reference=None, reference_error: str | None = Non
         return result
     if out.get("truncated") or out.get("row_cap_note"):
         detail += " (결과가 행 수 상한에 닿음: 비교가 불완전할 수 있음)"
+    if not reads_a_table(out.get("sql")):  # 값이 맞았는지는 detail 에만 남긴다
+        result.update(failure=FAIL_CONSTANT, detail=f"테이블을 조회하지 않음 (값 비교: {'일치' if ok else '불일치'})")
+        return result
     result.update(passed=ok, failure=None if ok else FAIL_VALUE, detail=detail)
     return result
 
