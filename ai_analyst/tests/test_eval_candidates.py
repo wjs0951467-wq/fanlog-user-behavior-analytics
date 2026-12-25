@@ -15,8 +15,9 @@ SOURCE = "draft-by-claude-code-2026-11-12"
 FIELDS = {"id", "question", "category", "expected_kind", "reference_sql", "reference_note", "trap", "likely_wrong",
           "needs_definition", "heldout_candidate", "guard_ok", "verified", "source"}
 OPTIONAL_FIELDS = {"tolerance", "ordered", "verification"}
-# 사람이 DBeaver 로 확인을 끝낸 문항은 정확히 이 둘뿐이다 (2026-11-13). 다른 문항을 true 로 바꾸면 이 테스트가 실패한다.
-VERIFIED_IDS = ["Q25", "Q35"]
+# 사람이 DBeaver 로 확인을 끝낸 문항은 정확히 이 일곱뿐이다 (Q25, Q35 는 2026-11-13, 나머지는 2026-12-23).
+# 다른 문항을 true 로 바꾸면 이 테스트가 실패한다.
+VERIFIED_IDS = ["Q02", "Q14", "Q19", "Q25", "Q27", "Q32", "Q35"]
 
 # 후보에서 빼야 하는 질문: 개발용 6문항, 이미 쓴 시나리오와 안전 확인 질문, 시맨틱 레이어의 예시 2개
 EXCLUDED_QUESTIONS = (
@@ -73,7 +74,7 @@ def test_questions_are_all_different():
 @pytest.mark.parametrize("c", CANDIDATES, ids=IDS)
 def test_fields_and_fixed_values(c):
     assert FIELDS <= set(c) and set(c) <= FIELDS | OPTIONAL_FIELDS
-    assert c["verified"] is (c["id"] in VERIFIED_IDS)   # verified: true 는 Q25, Q35 뿐이고 나머지는 전부 미검증이다
+    assert c["verified"] is (c["id"] in VERIFIED_IDS)   # verified: true 는 VERIFIED_IDS 뿐이고 나머지는 전부 미검증이다
     assert ("verification" in c) is (c["id"] in VERIFIED_IDS)   # 확인 근거는 확인한 문항에만 있다
     assert c["source"] == SOURCE
     assert c["category"] in Q.CATEGORIES and c["expected_kind"] in Q.KINDS
@@ -165,9 +166,9 @@ def test_candidates_load_through_the_question_schema():
     assert all(q.verified is False for q in questions if q.id not in VERIFIED_IDS)
     assert all(q.verification for q in questions if q.verified)      # true 인 문항에는 확인 근거가 있다
     with pytest.raises(Q.UnverifiedQuestionError) as info:
-        Q.require_verified(questions)  # 나머지 38문항이 미검증이라 40문항 전체는 실제 실행에 쓸 수 없다
-    assert "Q25" not in str(info.value) and "Q35" not in str(info.value) and "Q01" in str(info.value)
-    Q.require_verified([q for q in questions if q.id in VERIFIED_IDS])  # 확인한 두 문항만이면 통과
+        Q.require_verified(questions)  # 나머지 33문항이 미검증이라 40문항 전체는 실제 실행에 쓸 수 없다
+    assert not any(qid in str(info.value) for qid in VERIFIED_IDS) and "Q01" in str(info.value)
+    Q.require_verified([q for q in questions if q.id in VERIFIED_IDS])  # 확인한 문항만이면 통과
 
 
 @pytest.mark.parametrize("qid", VERIFIED_IDS)
@@ -226,7 +227,7 @@ def test_checklist_has_a_row_for_every_candidate():
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         assert len(cells) == 5 and cells[1] == c["question"], c["id"]
         assert cells[2]
-        if c["id"] in VERIFIED_IDS:  # 사람이 확인한 두 문항만 결과 칸과 체크가 채워져 있다
+        if c["id"] in VERIFIED_IDS:  # 사람이 확인한 문항만 결과 칸과 체크가 채워져 있다
             assert cells[3].startswith(str(c["verification"]["result_value"])) and cells[4] == "[x]", c["id"]
         else:
             assert cells[3] == "" and cells[4] == "[ ]", c["id"]  # 나머지는 비어 있다
@@ -262,7 +263,7 @@ def test_q27_keeps_pending_out_and_still_passes_the_guard():
 
 def test_q32_states_that_deleted_users_are_excluded_in_the_question_and_the_sql():
     c = by_id("Q32")
-    assert "탈퇴한 사용자는 빼고" in c["question"]
+    assert "탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고" in c["question"]
     sql = squash(c["reference_sql"])
     assert "JOIN dim_user" in sql and "is_deleted IS NOT TRUE" in sql and "COUNT(DISTINCT o.user_id)" in sql
     assert "status <> 'pending'" in sql and "제외" in c["reference_note"]
@@ -320,9 +321,22 @@ def test_verification_records_of_the_two_confirmed_items(qid, value):
     assert str(v["result_value"]) == value and v["independent_check"] == "일치"
 
 
-def test_only_q35_records_a_trap_check():
+def test_q35_records_a_trap_check_and_q25_does_not():
     assert by_id("Q35")["verification"]["trap_check"] == "UTC 로 자르면 12 건, KST 는 7 건"
     assert "trap_check" not in by_id("Q25")["verification"]
+
+
+@pytest.mark.parametrize("qid, value, trap", [
+    ("Q02", "29", "16명"), ("Q14", "394", "398"), ("Q19", "518", "505"),
+    ("Q27", "2026-01 241, 2026-02 271, 2026-03 367", "2025-12 1"), ("Q32", "644", "653"),
+])
+def test_verification_records_confirmed_on_2026_12_23(qid, value, trap):
+    v = by_id(qid)["verification"]
+    assert set(v) == REQUIRED_VERIFICATION | {"trap_check"}
+    assert v["verified_by"] == "담당자(사람)" and str(v["verified_on"]) == "2026-12-23"
+    assert v["result_value"] == value and v["independent_check"].startswith("일치") and trap in v["trap_check"]
+    # SQL 을 누가 썼는지와, 같은 가상 데이터끼리의 확인이라는 한계를 기록에 남긴다
+    assert "SQL 은 AI 가 작성함" in v["method"] and "원본의 독립 검증은 아니다" in v["method"]
 
 
 def test_q35_reference_note_defines_completed_purchase():

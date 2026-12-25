@@ -9,7 +9,7 @@
 SELECT COUNT(*) AS signup_users
 FROM dim_user;
 
--- [Q02] 탈퇴 처리된 사용자는 몇 명이야?
+-- [Q02] 탈퇴 처리된 사용자는 모두 몇 명이야? 탈퇴 시점과 상관없이 전체를 세어줘.
 SELECT COUNT(*) AS deleted_users
 FROM dim_user
 WHERE is_deleted;
@@ -119,7 +119,7 @@ WHERE status <> 'pending';
 SELECT SUM(refund_amount) AS refund_total
 FROM fact_order;
 
--- [Q19] 현재 유지 중인 메시지 구독은 총 몇 건이야?
+-- [Q19] 현재 유지 중인 메시지 구독은 총 몇 건이야? 탈퇴 처리된 사용자의 구독도 포함해서 세어줘.
 SELECT COUNT(*) AS active_subscriptions
 FROM fact_message_subscription
 WHERE ended_at_utc IS NULL;
@@ -170,7 +170,7 @@ SELECT COUNT(*) AS signups
 FROM dim_user
 WHERE signup_date_kst BETWEEN DATE '2026-03-01' AND DATE '2026-03-31';
 
--- [Q27] 월별 구매 건수 추이를 보여줘.
+-- [Q27] 월별 구매 건수 추이를 보여줘. 월은 결제 완료 시각의 한국시간 기준으로 나누고 YYYY-MM 형식으로 적어줘.
 SELECT to_char(completed_at_utc AT TIME ZONE 'Asia/Seoul', 'YYYY-MM') AS month, COUNT(*) AS purchases
 FROM fact_order
 WHERE status <> 'pending'
@@ -197,7 +197,7 @@ SELECT ROUND(COUNT(*) FILTER (WHERE reached_purchase)::numeric / COUNT(*), 4) AS
 FROM mart_commerce_funnel
 WHERE reached_add_to_cart;
 
--- [Q32] 한 번이라도 구매한 적 있는 팬은 몇 명이야? 탈퇴한 사용자는 빼고.
+-- [Q32] 한 번이라도 구매한 적 있는 팬은 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고.
 SELECT COUNT(DISTINCT o.user_id) AS buyers
 FROM fact_order o
 JOIN dim_user u ON u.user_id = o.user_id

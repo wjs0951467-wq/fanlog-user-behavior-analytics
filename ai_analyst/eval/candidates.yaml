@@ -32,7 +32,7 @@ candidates:
     source: draft-by-claude-code-2026-11-12
 
   - id: Q02
-    question: "탈퇴 처리된 사용자는 몇 명이야?"
+    question: "탈퇴 처리된 사용자는 모두 몇 명이야? 탈퇴 시점과 상관없이 전체를 세어줘."
     category: 단순 집계
     expected_kind: scalar
     reference_sql: |-
@@ -40,12 +40,19 @@ candidates:
       FROM dim_user
       WHERE is_deleted
     reference_note: "탈퇴 여부는 dim_user.is_deleted(boolean) 하나로 정해진다. 조건 하나의 단순 개수다."
-    trap: 없음
+    trap: "탈퇴 시각이 데이터 마지막 날(2026-03-31) 뒤인 사용자도 있어서, 기간 안 탈퇴만 세면 적게 나온다."
     likely_wrong: "deleted_at_utc IS NOT NULL 로 세거나(결과가 다를 수 있다), 탈퇴 시각이 분석 기간 안인 것만 센다."
     needs_definition: false
     heldout_candidate: true
     guard_ok: true
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "29"
+      independent_check: "일치: deleted_at_utc IS NOT NULL 로 세어도 29"
+      trap_check: "29명 중 16명은 2026-03-31(KST) 이후 탈퇴라, 기간 안 탈퇴만 세면 값이 달라진다"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q03
@@ -269,7 +276,14 @@ candidates:
     needs_definition: false
     heldout_candidate: true
     guard_ok: true
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "394"
+      independent_check: "일치: 앨범이 든 거래의 purchase 이벤트 고유 거래 수 394"
+      trap_check: "DISTINCT 를 빼면 398"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q15
@@ -349,7 +363,7 @@ candidates:
     source: draft-by-claude-code-2026-11-12
 
   - id: Q19
-    question: "현재 유지 중인 메시지 구독은 총 몇 건이야?"
+    question: "현재 유지 중인 메시지 구독은 총 몇 건이야? 탈퇴 처리된 사용자의 구독도 포함해서 세어줘."
     category: 지표 정의
     expected_kind: scalar
     reference_sql: |-
@@ -357,12 +371,19 @@ candidates:
       FROM fact_message_subscription
       WHERE ended_at_utc IS NULL
     reference_note: "metrics.active_subscription: ended_at_utc IS NULL 인 구독 행 수."
-    trap: "구독 시작 이벤트 수에서 해지 이벤트 수를 빼는 방식은 정의와 다르다(만료는 해지 이벤트가 없을 수 있다)."
-    likely_wrong: "message_subscription_start 수 - message_subscription_cancel 수를 계산한다."
+    trap: "질문이 포함하라고 한 탈퇴 처리된 사용자의 구독을 임의로 빼면 505가 된다."
+    likely_wrong: "dim_user 와 조인해 is_deleted IS NOT TRUE 를 붙인다."
     needs_definition: false
     heldout_candidate: true
     guard_ok: true
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "518"
+      independent_check: "일치: 구독 시작 이벤트 593 - 해지 이벤트 75 = 518"
+      trap_check: "탈퇴자를 빼면 505"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q20
@@ -504,7 +525,7 @@ candidates:
     source: draft-by-claude-code-2026-11-12
 
   - id: Q27
-    question: "월별 구매 건수 추이를 보여줘."
+    question: "월별 구매 건수 추이를 보여줘. 월은 결제 완료 시각의 한국시간 기준으로 나누고 YYYY-MM 형식으로 적어줘."
     category: 기간 해석
     expected_kind: rows
     reference_sql: |-
@@ -513,13 +534,20 @@ candidates:
       WHERE status <> 'pending'
       GROUP BY 1
       ORDER BY 1
-    reference_note: "구매 건수(status <> 'pending')를 결제 완료 시각의 KST 월로 묶는다. 월은 'YYYY-MM' 글자(예: 2026-01)로 표기하기로 2026-11-13 에 사람이 정했다. 질문 문장은 형식을 말하지 않으므로, 모델이 그 달 1일 날짜(2026-01-01)로 내면 값이 같아도 채점에서 떨어진다."
+    reference_note: "구매 건수(status <> 'pending')를 결제 완료 시각의 KST 월로 묶는다. 월은 'YYYY-MM' 글자(예: 2026-01)로 표기하기로 2026-11-13 에 사람이 정했다. 질문 문장도 한국시간 기준과 YYYY-MM 형식을 명시한다(2026-12-23). 그래서 그 달 1일 날짜(2026-01-01)로 내면 값이 같아도 채점에서 떨어진다."
     trap: "UTC 로 월을 자르면 월 경계의 주문이 다른 달로 간다. pending 포함 실수."
     likely_wrong: "date_trunc('month', completed_at_utc) 를 그대로 쓰거나 created_at_utc 를 쓴다. 월을 날짜(2026-01-01)로 내서 글자 형식과 달라진다."
     needs_definition: false
     heldout_candidate: true
     guard_ok: true
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "2026-01 241, 2026-02 271, 2026-03 367"
+      independent_check: "일치: purchase 이벤트의 event_date_kst 월별 집계와 같고 합계 879"
+      trap_check: "UTC 로 세면 2025-12 1, 2026-01 242, 2026-02 271, 2026-03 365"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q28
@@ -593,7 +621,7 @@ candidates:
     source: draft-by-claude-code-2026-11-12
 
   - id: Q32
-    question: "한 번이라도 구매한 적 있는 팬은 몇 명이야? 탈퇴한 사용자는 빼고."
+    question: "한 번이라도 구매한 적 있는 팬은 몇 명이야? 탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고."
     category: 함정
     expected_kind: scalar
     reference_sql: |-
@@ -602,13 +630,20 @@ candidates:
       JOIN dim_user u ON u.user_id = o.user_id
       WHERE o.status <> 'pending'
         AND u.is_deleted IS NOT TRUE
-    reference_note: "구매는 status <> 'pending' 인 주문이다. 한 사람이 여러 번 구매할 수 있어 사용자를 DISTINCT 로 센다. 질문 문장이 \"탈퇴한 사용자는 빼고\"라고 명시했으므로 dim_user 와 조인해 is_deleted IS NOT TRUE 로 탈퇴자를 제외한다(활동 상태 질문의 기본 규칙과 같다. 2026-11-13 에 사람이 정했다)."
+    reference_note: "구매는 status <> 'pending' 인 주문이다. 한 사람이 여러 번 구매할 수 있어 사용자를 DISTINCT 로 센다. 질문 문장이 \"탈퇴 시점과 상관없이 탈퇴 처리된 사용자는 모두 빼고\"라고 명시했으므로 dim_user 와 조인해 is_deleted IS NOT TRUE 로 탈퇴자를 제외한다(활동 상태 질문의 기본 규칙과 같다. 2026-11-13 에 사람이 정했다)."
     trap: "pending 주문만 있는 사람을 구매자로 세는 실수, 주문 건수를 사람 수로 답하는 실수."
     likely_wrong: "status 조건 없이 COUNT(DISTINCT user_id) 를 내거나 COUNT(*) 를 낸다. 탈퇴자 제외 조건을 빠뜨린다."
     needs_definition: false
     heldout_candidate: true
     guard_ok: true
-    verified: false
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-23"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함). 한계: 주문과 이벤트는 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "644"
+      independent_check: "일치: mart_user_daily 의 had_purchase 기준 644"
+      trap_check: "탈퇴자를 넣으면 653"
     source: draft-by-claude-code-2026-11-12
 
   - id: Q33
