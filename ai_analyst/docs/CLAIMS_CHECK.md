@@ -1,6 +1,6 @@
 # 주장 점검표 (CLAIMS_CHECK)
 
-작성일: 2026-11-13. 이 표는 README 와 docs/ 의 다른 문서에 쓸 숫자와 핵심 주장을 먼저 모아, 근거가 있는지 확인한 것이다.
+작성일: 2026-11-13 (평가 결과 반영 2026-12-25). 이 표는 README 와 docs/ 의 다른 문서에 쓸 숫자와 핵심 주장을 먼저 모아, 근거가 있는지 확인한 것이다.
 다른 문서는 이 표에서 상태가 "확인함"인 것만 쓴다. "추정"은 추정이라고 밝혀서만 쓰고, "근거 없음-삭제"는 쓰지 않는다.
 
 상태의 뜻
@@ -105,18 +105,25 @@
 | F5 | 사람이 확인해 verified: true 인 문항 | 22개: Q02, Q05, Q07, Q13, Q14, Q16, Q18, Q19, Q22, Q25, Q27, Q28, Q29, Q31, Q32, Q33, Q35 와 거절 문항 Q36~Q40. 나머지 18개는 false | eval/candidates.yaml 을 코드로 셈, tests/test_eval_candidates.py `VERIFIED_IDS` | 확인함 |
 | F6 | Q25, Q35 확인 내용 | Q25 = 90, Q35 = 7, 둘 다 이벤트 테이블로 독립 확인해 일치. Q35 는 UTC 로 자르면 12건 | eval/candidates.yaml 의 verification, eval/verify/VERIFY_CHECKLIST.md (담당자가 DBeaver 로 확인, 2026-11-13) | 확인함 (담당자 확인) |
 | F7 | questions.yaml 과 dev_drafts.yaml | 개발용 2문항 + 4문항, 모두 verified: false | 두 파일을 코드로 읽음 | 확인함 |
-| F8 | 실제 평가 실행 | 0회. eval/results/ 에 결과 파일 없음 | `ls eval/results` (비어 있음), eval/README.md, 담당자 확인 | 확인함 |
-| F9 | 보류(heldout) 정확도 | 측정하지 않았다 | F8 | 확인함 (측정 안 함) |
+| F8 | 실제 평가 실행 | 1회 (2026-12-25, run_20261225_162931). 22문항 x 구성 A~D, 모델 1개, LLM 호출 88회, 재시도 0회, OpenAI 오류 0건, 시간 초과 0건 | eval/results/run_20261225_162931.json (git 제외), eval/report.md. 실행은 담당자가 했다 | 확인함 |
+| F9 | 보류 문항 결과 (17문항 / 노출 없는 11문항, Wilson 95%) | A 10/17 (36.0~78.4), 5/11 (21.3~72.0) / B 12/17 (46.9~86.7), 6/11 (28.0~78.7) / C 와 D 17/17 (81.6~100.0), 11/11 (74.1~100.0) | eval/report.md, 결과 파일을 코드로 셈 | 확인함 |
 | F10 | 실제 실행의 관문 | FANLOG_EVAL_ALLOW=1, --confirm-calls N 이 예상 최대 호출 수와 일치, 문항 전부 verified, FANLOG_MODEL 설정, 읽기 전용 DB 확인 성공, 이미 노출된 보류 문항이 없음 | eval/run_eval.py `main` | 확인함 |
 | F11 | verified: true 인데 verification 이 없거나 깨져 있으면 로더가 거부한다 | 필수 키 5개: verified_by, verified_on, method, result_value, independent_check | eval/questions.py `_check_verification`, `VERIFICATION_REQUIRED` | 확인함 |
 | F12 | 후보 파일은 로더가 직접 읽지 않고, 테스트가 후보 40문항을 로더 규칙에 통과시킨다 | - | tests/test_eval_candidates.py `as_question`, `test_candidates_load_through_the_question_schema` | 확인함 |
 | F13 | 오염 방지 | 보류 질문을 처음 평가한 때의 semantic_layer.yaml sha256 을 기록하고, 달라지면 리포트가 경고한다 | eval/exposure.py, eval/report.py | 확인함 |
 | F14 | 오염 방지의 한계 | 주석만 고쳐도 경고, schema_profile.json 과 SYSTEM_RULES 변경은 경고하지 않음 | eval/exposure.py 모듈 설명 | 확인함 |
 | F15 | 채점 | scalar 는 1행 1열만 통과, rows 는 행 집합 비교(열 순서는 6열까지 바꿔 봄), refusal 은 거절로 끝나야 통과. 테이블을 조회하지 않은 상수 SQL 은 값이 맞아도 오답 | eval/README.md, eval/grading.py | 확인함 |
-| F16 | 비교 실험 구성 A~D 가 준비돼 있다 (실행은 안 함) | A 스키마만 / B + 값 프로파일 / C + 시맨틱 레이어 / D + 재시도 | eval/ablation.py, eval/README.md | 확인함 |
+| F16 | 비교 실험 구성 A~D | A 스키마만 / B + 값 프로파일 / C + 시맨틱 레이어 / D + 재시도 | eval/ablation.py, eval/README.md | 확인함 |
 | F17 | 변이 점검 (일부러 고장 내 테스트가 잡는지 확인) | eval 쪽 파일 기록분: exposure 4, run_eval 3, report 2, compare_scalar 1 = 10건 모두 잡힘 | eval/PROGRESS.md | 확인함 |
 | F18 | 그 밖의 변이 점검 건수 (보안 34건, verification 규칙 15건 등) | - | 작업 대화에만 있고 저장소 파일에 기록이 없다 | 근거 없음-삭제 (문서에는 F17 만 쓴다) |
-| F19 | 보류 질문에서 N% 정확도 / 일반화된다 | - | 측정하지 않았다 | 근거 없음-삭제 |
+| F19 | 처음 보는 질문에도 일반화된다 / "정확도 100%" | - | 17문항의 구간이 81.6~100.0 이고 F24 의 한계가 있다 | 근거 없음-삭제 |
+| F20 | 거절 5문항 | 네 구성 모두 5/5 (56.6~100.0). 답할 수 있는 17문항을 거절한 수는 A 5, B 1, C 0, D 0 | eval/report.md, 결과 파일의 failure "거짓 거절" | 확인함 |
+| F21 | 말할 수 있는 구성 비교 | A 와 C, A 와 D 만 (두 묶음 모두 구간이 겹치지 않음). A 와 B, B 와 C, B 와 D, C 와 D 는 겹침 | eval/report.md "95% 구간 비교" | 확인함 |
+| F22 | A 와 C, D 의 차이는 아슬아슬하다 | 17문항의 구간 사이 3.2%p. A Q22 를 정답으로 치면 11/17 (41.3~82.7) 이라 겹침 | eval/report.py `wilson_interval` 로 계산. A Q22 의 값(2026-03-31, 78)은 담당자가 DBeaver 로 확인 | 확인함 |
+| F23 | A 와 B 는 공통 규칙 때문에 일부 날짜 문항에서 불리했다 | A 오답 7개 중 4개(Q25, Q27, Q29, Q35), B 오답 5개 중 1개(Q27) | app/text2sql.py `SYSTEM_RULES`, eval/ablation.py, logs/agent_20261225.jsonl 의 거절 사유 | 확인함 |
+| F24 | 평가의 범위 | 질문은 AI 가 시맨틱 레이어와 프로파일을 보고 씀. 가상 데이터, 모델 1개, 실행 1회. 에이전트 경로와 요약 문장은 평가하지 않음 | eval/candidates.yaml 머리 설명, eval/README.md | 확인함 |
+| F25 | "구매"의 정의가 둘이다 | 시맨틱 레이어는 `status <> 'pending'`(환불 포함), 퍼널 뷰의 reached_purchase 는 `status = 'completed'` | semantic/semantic_layer.yaml `purchase_count`, 저장소 루트의 sql/marts/004_mart_commerce_funnel.sql | 확인함 |
+| F26 | 재시도와 거짓 거절 교정이 정확도를 올린다 | - | 첫 평가에서 한 번도 쓰이지 않았다 (F8) | 근거 없음-삭제 |
 
 ## 7. 실제 모델로 돌려 본 기록 (로컬 로그 기준)
 
@@ -158,13 +165,13 @@ logs/ 는 git 에서 제외된 로컬 폴더다. 아래는 2026-11-13 에 이 PC
 
 | 상태 | 개수 |
 |---|---|
-| 확인함 (담당자 확인, DESIGN.md 기록 포함) | 86 |
+| 확인함 (담당자 확인, DESIGN.md 기록 포함) | 92 |
 | 추정 | 2 (G8, G9) |
 | 확인 못 함 (그렇게 적어서만 씀) | 1 (C12) |
-| 근거 없음-삭제 | 8 (B13, D10, E15, F18, F19, G10, G11 과 아래 I1) |
+| 근거 없음-삭제 | 9 (B13, D10, E15, F18, F19, F26, G10, G11 과 아래 I1) |
 
 | # | 주장 | 근거 | 상태 |
 |---|---|---|---|
-| I1 | "LLM 이 SQL 을 정확하게 만든다", "정확도가 높다" 같은 일반 문장 | 측정값은 개발용 질문뿐이다 | 근거 없음-삭제 |
+| I1 | "LLM 이 SQL 을 정확하게 만든다", "정확도가 높다" 같은 일반 문장 | 측정값은 개발용 질문과 보류 22문항의 첫 실행뿐이다. 문항 수, 구간, 한계 없이 일반 문장으로 쓸 수 없다 | 근거 없음-삭제 |
 
 B2 는 한 줄에 상태가 둘(60 은 확인함, 8 은 DESIGN.md 기록)이라 "확인함"으로 셌다.

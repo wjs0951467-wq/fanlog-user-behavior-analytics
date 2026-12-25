@@ -13,7 +13,8 @@ FANLOG DB(PostgreSQL)에 자연어로 질문하면 SQL을 생성·검증·실행
   C: Streamlit 화면 ui/app.py, 세션 한도 30회와 일일 한도 100회).
 - 완료: 시간 제한(DB 연결 5초, 질문 전체 마감 120초)과 평가 코드(eval/: 질문 로더, 채점, 실행기, 비교 실험 구성, 오염 방지, 중간 저장과 이어하기, 리포트).
   평가 코드가 feature/ai-analyst 에 합쳐졌다. 사람이 DBeaver 로 확인한 verified 후보 질문은 40문항 중 22문항이고(2026-12-25 기준. 거절 5문항 포함),
-  실제 평가는 한 번도 실행하지 않았다.
+  그 22문항으로 첫 평가를 2026-12-25 에 한 번 실행했다(구성 A~D, 88회 호출). 결과와 한계는 README.md "평가 결과", eval/report.md, DESIGN.md 10장.
+  이 22문항은 모델에 이미 보였다. 결과를 보고 질문, 정답, 채점 규칙, 시맨틱 레이어를 고치지 않는다.
 - 테스트: pytest 1516개 통과 (python -m pytest --collect-only -q 로 확인, 2026-12-25. DB 와 LLM 은 mock).
 - 완료: 보안 점검 수정. SQL 가드레일 우회 4종 차단(CTE 범위, 함수 허용 목록, 행 수 제한, catalog 이름), 사용자 ID 값 기준 가리기
   (app/safety.py), DB 오류 문장 가리기와 200자 제한, 모델 입력 길이 제한, LLM 호출 옵션(재시도 끔, 60초, 출력 상한),
@@ -22,8 +23,8 @@ FANLOG DB(PostgreSQL)에 자연어로 질문하면 SQL을 생성·검증·실행
   D단계(실제 OpenAI 로 에이전트와 화면을 돌려 보는 것. 사용자가 직접 한다. 2026-11-13 에 개발용 질문 9개로 돌려 봤고
   기록은 eval_notes.md "D단계 첫 실제 호출". 보류 질문이 아니라 개발용이다. llm.py 의 OUTPUT_TOKEN_PARAM 은 수정 뒤 호출이
   성공해 거부되지 않은 것으로 본다. DESIGN.md 10장),
-  E단계(문서 정리), Day 5(보류 질문 평가 실행: 평가 파일은 eval/heldout_v1.yaml 22문항, 채점 규칙은
-  eval/README.md 에 고정했다. 실행 범위는 구성 A~D, 최대 132회다. 실행만 남았다).
+  E단계(문서 정리), 첫 평가에서 재지 못한 것(재시도와 거짓 거절 교정의 효과, 에이전트 경로, 요약 문장),
+  "구매" 정의 통일(시맨틱 레이어는 환불 주문 포함, 퍼널 뷰는 completed 만. 사람이 정한다).
 - 화면 실행 (ai_analyst 폴더에서, 접속 http://localhost:8502):
   python -m streamlit run ui/app.py --server.port 8502 --server.headless true --server.address localhost
   OpenAI 호출(공용 크레딧)을 쓰므로 외부에 열지 않는다. 제출 버튼을 누를 때만 호출한다.
