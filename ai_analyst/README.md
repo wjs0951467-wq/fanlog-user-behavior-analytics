@@ -131,7 +131,7 @@ LLM 이 만든 SQL 과 글은 믿을 수 없는 입력으로 다룬다. 한 층�
 
 측정한 것
 - 보류 22문항의 첫 평가 (2026-12-25). 결과와 한계는 위의 "평가 결과"에 있다.
-- 자동 테스트 1516개가 통과한다. 실제 DB 와 OpenAI 를 부르지 않는 테스트다.
+- 자동 테스트 1598개가 통과한다. 실제 DB 와 OpenAI 를 부르지 않는 테스트다.
 - 개발용 6문항: 사람이 계산한 정답과 6/6 일치했다 (2026-11-11, eval_notes.md). 정의를 이 질문들에 맞춰 고쳤으므로 **일반화 성능의 근거가 아니다.**
 - 실제 모델로 에이전트와 화면에서 질문 9개(개발 중에 쓴 질문)를 돌려 통과했다 (2026-11-13, 담당자 확인). 이것도 같은 이유로 평가 성능의 근거가 아니다.
 - 이탈 위험 점수(가상 데이터, 평가 구간 기준일 3개): 주 모델 M1 의 기준일별 평균 AUC 는 0.649, 규칙 기준선 M0 은 0.592 이다. 차이의 95% 구간은 +0.014 ~ +0.097 이다.
@@ -220,7 +220,7 @@ ai_analyst/
   scripts/         profile_db.py (DB 프로파일링)
   sql/             01_readonly_role.sql (읽기 전용 계정)
   notebooks/       churn_validation.ipynb (이탈 위험 검증)
-  tests/           pytest 1516개
+  tests/           pytest 1598개
   docs/            ARCHITECTURE, KEY_CODE, INCIDENTS, INTERVIEW_PREP, CLAIMS_CHECK
   DESIGN.md        설계서와 알려진 한계 (가장 자세한 문서)
   eval_notes.md    사람이 검증한 개발용 정답

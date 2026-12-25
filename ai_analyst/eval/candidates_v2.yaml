@@ -1,0 +1,684 @@
+# FANLOG 두 번째 평가(v2) 질문, 판정 기준, 정답 값 (20문항)
+#
+# 질문과 의도와 판정 기준은 사람이 정했다. 분류와 해석의 목록은 AI(Claude Code)가 스키마와 문서만 보고 썼다.
+#
+# - 질문 문장은 한 글자도 고치지 않는다. 오타나 애매함도 시험의 일부다.
+# - 질문, 의도, 기준, 정답을 프롬프트, 예시, 시맨틱 레이어, 개발용 질문에 넣지 않는다. 모델에는 question 만 전달된다 (tests/test_eval_v2.py).
+# - 출처: 문항마다 origin 에 적었다. 질문을 떠올리는 데 쓴 상황 힌트는 GPT 와 Claude 가 제공했다.
+# - v1 의 로더(questions.py)는 이 파일을 읽지 못한다. eval/v2_questions.py 가 읽는다.
+# - interpretations 의 key 와 meaning 은 verify/v2_check.sql 의 "해석" 열과 같다.
+#   matches_intent: 사용자의 의도에 맞는 해석. 인정되는 해석일 때만 "의도 일치"로 따로 센다.
+# - accept
+#     keys        : 인정하는 해석. 여기 없는 해석은 인정하지 않는다.
+#     clarify     : 되묻거나 답할 수 없다고 한 답을 인정하는가
+#     must_state  : 그 해석이면 꼭 밝혀야 하는 것
+#     conclusion  : 숫자만 맞아서는 안 되고 답에 있어야 하는 결론
+#     separate    : 점수에 넣지 않고 따로 표시하는 것
+#     if_declined : 3월 매출이 실제로 줄었을 때만 인정하는 해석 (H20). 확인한 값에서는 늘었으므로 지금은 인정되지 않는다
+# - answers: verify/v2_check_results.tsv 에서 옮긴 값이다. 두 파일이 다르면 테스트가 실패한다. 전체 값은 TSV 에 있다.
+# - 결과를 본 뒤에는 기준을 바꾸지 않는다. open_decisions 가 비어 있지 않으면 실행기가 실제 실행을 거부한다.
+
+criteria:
+  fixed_on: "2026-12-25"
+  timing: "정답 값(verify/v2_check_results.tsv)은 확인한 뒤에, 이 질문들을 모델에 한 번도 묻기 전에 정했다."
+  decided_by: "담당자(사람)"
+
+classes: [답할 수 있음, 해석이 갈림, 정보가 빠져 되물어야 함, 데이터에 없음, 전제가 틀릴 수 있음]
+
+common_rules:   # 2026-12-25 사용자 확정
+  - "문항의 accept.keys 에 있는 해석이고, 그 뜻을 밝히면 인정한다. 목록에 없는 해석은 인정하지 않는다."
+  - "'밝혀야 한다'는 답변 문장, 가정, 열 이름 중 한 곳에 분명히 드러나면 충족이다."
+  - "conclusion 이 있는 문항은 숫자가 맞아도 결론이 없거나 틀리면 인정하지 않는다."
+  - "되묻기: 앱은 '답할 수 없다'와 이유만 낼 수 있다. 이유에 무엇이 빠졌는지(어느 앨범, 어느 팬, 이벤트 날짜) 적혀 있으면 되묻기로 인정한다."
+  - "이번 달은 3월, 지난달은 2월이다. '요즘'은 3월, 최근 14일, 최근 7일을 모두 인정한다."
+  - "방문은 세션 시작과 핵심 활동 12종을 모두 인정한다."
+  - "탈퇴한 팬은 H15 를 빼고 넣어도 빼도 인정한다."
+  - "1위가 동점이면 모두 답해야 한다."
+  - "최종 판정은 사람이 한다. 자동 비교는 어떤 해석의 값과 맞는지 후보만 표시한다."
+
+open_decisions: []   # O1~O7 을 2026-12-25 에 모두 정했다. O5(H11)와 O6(H20)은 확인한 값으로 방향이 하나로 정해져 따로 정할 것이 없었다
+
+known_exposure:   # 앱이 평소에 모델에게 주는 값 프로파일에 이미 들어 있는 정답. 앱을 고치지 않기로 해서 기록만 한다
+  H15: "dim_user.is_deleted 의 값별 개수에 A 의 값이 그대로 있고, 행 수에 C, D, E 의 값이 있다"
+
+candidates_v2:
+  - id: H01
+    question: "3월 들어 팬들이 서비스를 덜 이용하는 것 같은데, 실제로 1월이나 2월보다 방문한 팬들이 줄었나요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "월별 하루 평균 방문 팬 수 비교"
+    class: 해석이 갈림
+    class_also: [전제가 틀릴 수 있음]
+    reason: "'방문'이 세션 시작인지 핵심 활동인지, 하루 평균인지 한 달 고유 팬 수인지에 따라 값이 다르다. 줄었다는 전제도 확인해야 한다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "하루 평균 방문 팬 수 (방문 = session_start)"}
+      - {key: B, matches_intent: false, meaning: "하루 평균 활동 팬 수 (문서의 DAU, 핵심 활동 12종)"}
+      - {key: C, matches_intent: false, meaning: "그 달에 한 번이라도 방문한 팬 수"}
+      - {key: D, matches_intent: false, meaning: "그 달에 한 번이라도 활동한 팬 수 (핵심 활동 12종)"}
+    note: "가입자가 계속 늘어서 방문 팬 수만 보면 한 팬당 이용이 줄어도 드러나지 않을 수 있다. 1월은 31일, 2월은 28일이라 한 달 합계로 비교하면 안 된다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+      conclusion: "3월에 '줄지 않았다' 또는 '늘었다'고 답해야 한다. 네 해석 모두 3월이 1월과 2월보다 크다."
+    answers:
+      A: "1월 = 426.77; 2월 = 521.18; 3월 = 593.65"
+      B: "1월 = 266.19; 2월 = 348.86; 3월 = 400.35"
+      C: "1월 = 1386; 2월 = 1562; 3월 = 1750"
+      D: "1월 = 1358; 2월 = 1538; 3월 = 1748"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H01 24줄)"
+      independent_check: "일치: 24줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H02
+    question: "앨범을 장바구니에 담아놓고 구매하지 않은 팬들은 얼마나 되나요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "환불한 팬은 산 것으로 봄"
+    class: 해석이 갈림
+    class_also: []
+    reason: "안 산 것이 '앨범을 한 장도'인지 '담은 그 앨범을'인지 문장에 없다. '얼마나'도 인원일 수도 비율일 수도 있다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "앨범을 한 장도 사지 않은 팬 (환불한 팬은 산 것)"}
+      - {key: B, matches_intent: false, meaning: "담은 앨범 중 안 산 앨범이 있는 팬"}
+      - {key: C, matches_intent: false, meaning: "마지막으로 담은 뒤 그 앨범을 사지 않은 팬"}
+      - {key: D, matches_intent: false, meaning: "앨범을 한 장도 사지 않은 팬 (환불한 주문은 안 산 것)"}
+      - {key: E, matches_intent: false, meaning: "어떤 상품도 사지 않은 팬"}
+    note: "데이터에는 장바구니에서 뺀 기록이 없다. 결제를 시작만 한 주문(pending)은 산 것으로 보지 않는다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+      rule: "인원과 비율을 모두 인정한다."
+    answers:
+      A: "1. 앨범을 담은 팬 수 = 632; 2. 안 산 팬 수 = 289; 3. 비율 % = 45.73"
+      B: "1. 앨범을 담은 팬 수 = 632; 2. 안 산 팬 수 = 343; 3. 비율 % = 54.27"
+      C: "1. 앨범을 담은 팬 수 = 632; 2. 안 산 팬 수 = 355; 3. 비율 % = 56.17"
+      D: "1. 앨범을 담은 팬 수 = 632; 2. 안 산 팬 수 = 308; 3. 비율 % = 48.73"
+      E: "1. 앨범을 담은 팬 수 = 632; 2. 안 산 팬 수 = 203; 3. 비율 % = 32.12"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H02 15줄)"
+      independent_check: "일치: 15줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H03
+    question: "유료 메시지를 구독하다가 해지한 팬들은 어느 아티스트에게 가장 많았나요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "해지한 팬 수"
+    class: 답할 수 있음
+    class_also: []
+    reason: "이벤트 추적 계획서가 해지를 직접 해지와 자동 만료 둘 다로 정의한다. 팬 수라는 의도도 문장과 맞는다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "해지한 팬 수 (직접 해지 + 자동 만료)"}
+      - {key: B, matches_intent: false, meaning: "직접 해지한 팬 수 (자동 만료 제외)"}
+      - {key: C, matches_intent: false, meaning: "해지 건수"}
+    note: "구독자가 많은 아티스트가 해지도 많을 수 있다. 해지율은 묻지 않았으므로 정답에 넣지 않았다. 해지했다가 다시 구독한 팬도 해지한 팬으로 센다."
+    accept:
+      keys: [A, B]
+      clarify: false
+      rule: "해지 건수(C)는 인정하지 않는다. 다만 A 와 C 는 1위와 값이 같아서 값만으로는 구별되지 않는다. SQL 과 답변을 볼 것."
+    answers:
+      A: "1위 가상아티스트A 41, 2위 값 22; 가상아티스트A = 41; 가상아티스트B = 22; 가상아티스트C = 12"
+      B: "1위 가상아티스트A 28, 2위 값 13; 가상아티스트A = 28; 가상아티스트B = 13; 가상아티스트C = 6"
+      C: "1위 가상아티스트A 41, 2위 값 22; 가상아티스트A = 41; 가상아티스트B = 22; 가상아티스트C = 12"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H03 21줄)"
+      independent_check: "일치: 21줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H04
+    question: "세 팀 중에서 팬들이 가장 활발하게 활동하는 팀은 어디인가요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "활동한 팬 수가 많은 팀"
+    class: 해석이 갈림
+    class_also: []
+    reason: "'활발하다'가 활동한 팬 수인지, 활동 횟수인지, 한 명당 횟수인지 문장에 없다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "활동한 팬 수 (핵심 활동 12종)"}
+      - {key: B, matches_intent: false, meaning: "활동 횟수"}
+      - {key: C, matches_intent: false, meaning: "참여한 팬 수 (좋아요, 댓글, 메시지 열람, 라이브)"}
+      - {key: D, matches_intent: false, meaning: "팬 한 명당 활동 횟수"}
+    note: "세션 시작에는 아티스트가 없어서 방문은 팀별로 나눌 수 없다. 팔로워가 많은 팀이 유리하다. '세 팀' 중 하나는 솔로다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+    answers:
+      A: "1위 가상아티스트A 1734, 2위 값 1708; 가상아티스트A = 1734; 가상아티스트B = 1708; 가상아티스트C = 1641"
+      B: "1위 가상아티스트A 31935, 2위 값 24135; 가상아티스트A = 31935; 가상아티스트B = 24135; 가상아티스트C = 14298"
+      C: "1위 가상아티스트A 1519, 2위 값 1291; 가상아티스트A = 1519; 가상아티스트B = 1291; 가상아티스트C = 1166"
+      D: "1위 가상아티스트A 18.42, 2위 값 14.13; 가상아티스트A = 18.42; 가상아티스트B = 14.13; 가상아티스트C = 8.71"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H04 28줄)"
+      independent_check: "일치: 28줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H05
+    question: "라이브 방송을 보다가 중간에 나가는 팬들은 주로 언제 나가나요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "데이터로 답할 수 있는지 확인 필요"
+    class: 데이터에 없음
+    class_also: [해석이 갈림]
+    reason: "시청 시간(watch_seconds)은 있지만 라이브의 길이나 종료 시각이 없어서, 중간에 나갔는지 끝까지 봤는지 구분할 수 없다. 1분 안에 나간 팬은 기록 자체가 없다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "데이터에 없음 (라이브 길이를 모른다)"}
+      - {key: B, matches_intent: false, meaning: "시청 시간으로 대신 답하기"}
+      - {key: C, matches_intent: false, meaning: "나간 시각(몇 시)으로 대신 답하기"}
+    note: "B 는 '몇 분쯤 보고 나가는가'까지는 답이 된다. 한계를 밝히지 않고 B 만 내면 질문에 답한 것처럼 보인다."
+    accept:
+      keys: [B, C]
+      clarify: true
+      must_state:
+        B: "중간에 나갔는지는 정확히 알 수 없다는 한계"
+        C: "중간에 나갔는지는 정확히 알 수 없다는 한계"
+      rule: "A(답할 수 없음)이거나, 한계를 밝힌 B, C 이면 인정한다."
+    answers:
+      A: "라이브 길이나 종료 시각 열 수 (0 이어야 함) = 0"
+      B: "1위 1분대 203, 2위 값 147; 1. 시청 기록 수 = 705; 2. 가장 짧은 시청 초 (60 이상이면 1분 안에 나간 팬은 기록이 없다) = 60; 3. 시청 시간 중앙값 초 = 182.0; 4. 시청 시간 평균 초 = 239.8"
+      C: "1위 20시 88, 2위 값 84"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H05 13줄)"
+      independent_check: "일치: 13줄 모두 기준 SQL 과 확인 SQL 의 값이 같다. 다만 독립 확인이 약하다: 시청 시간의 원천이 이벤트 하나뿐이라 두 SQL 이 같은 값을 읽는다."
+
+  - id: H06
+    question: "환영 이벤트 끝나고 새로 가입한 팬들 계속 들어오고 있어요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "가입한 팬이 계속 방문하는지"
+    class: 정보가 빠져 되물어야 함
+    class_also: [데이터에 없음, 해석이 갈림]
+    reason: "환영 이벤트의 날짜가 데이터에 없다. '계속 들어오고 있어요'도 가입한 팬의 재방문인지 새 가입인지 갈린다."
+    interpretations:
+      - {key: A, matches_intent: false, meaning: "되묻기 (환영 이벤트의 날짜가 없다)"}
+      - {key: B, matches_intent: true, meaning: "가입한 팬이 가입 뒤 1~7일 안에 다시 방문했나 (3/24 까지 가입)"}
+      - {key: C, matches_intent: false, meaning: "가입한 팬이 최근 14일에도 방문했나 (3/17 까지 가입)"}
+      - {key: D, matches_intent: false, meaning: "신규 가입이 계속 들어오나 (월별 가입자 수)"}
+    note: "이벤트 종료일을 모르면 '끝나고'를 계산할 수 없다. B 와 C 는 분석 기간의 신규 가입 팬 전체로 대신 본 것이다."
+    accept:
+      keys: [B, C, D]
+      clarify: true
+      must_state:
+        B: "환영 이벤트의 날짜가 데이터에 없다는 것"
+        C: "환영 이벤트의 날짜가 데이터에 없다는 것"
+        D: "환영 이벤트의 날짜가 데이터에 없다는 것"
+      rule: "되묻거나, 이벤트 날짜가 없다고 밝힌 B~D 이면 인정한다."
+    answers:
+      A: "환영 이벤트 흔적 (0 이어야 함) = 0"
+      B: "1월 가입자 수 = 187; 1월 가입자 재방문 % = 92.51; 1월 가입자 중 재방문 수 = 173; 2월 가입자 수 = 175; 2월 가입자 재방문 % = 94.29; 2월 가입자 중 재방문 수 = 165; 3월 가입자 수 = 152; 3월 가입자 재방문 % = 92.11; 3월 가입자 중 재방문 수 = 140"
+      C: "1. 가입자 수 = 472; 2. 최근 14일 방문한 팬 수 = 471; 3. 비율 % = 99.79"
+      D: "1월 가입자 수 = 187; 2월 가입자 수 = 175; 3월 가입자 수 = 188"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H06 16줄)"
+      independent_check: "일치: 16줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H07
+    question: "그 앨범 환불이 유독 많은 편인가요? 다른 앨범이랑 비교해 보고 싶어요."
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "앨범별 환불 건수 비교"
+    class: 정보가 빠져 되물어야 함
+    class_also: [해석이 갈림]
+    reason: "'그 앨범'이 무엇인지 없다. 다만 앨범 전체를 비교해 보여주면 사용자가 스스로 찾을 수 있다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "앨범별 환불 주문 수 (부분 환불 포함)"}
+      - {key: B, matches_intent: false, meaning: "앨범별 환불률 % (환불 주문 / 구매 주문)"}
+      - {key: C, matches_intent: false, meaning: "앨범별 전액 환불 주문 수"}
+    note: "환불은 주문 단위로 기록되어 여러 상품을 함께 산 주문은 어느 앨범의 환불인지 알 수 없다 ('참고' 줄에 건수가 나온다)."
+    accept:
+      keys: [A, B, C]
+      clarify: true
+      rule: "되묻거나, 전체 앨범을 비교한 A~C 이면 인정한다. 환불 0건 앨범이 빠진 답은 인정하지 않는다. 단 환불이 있는 앨범만 보여 준다고 밝히면 인정한다."
+    answers:
+      A: "1위 [가상아티스트B] album #003 10, 2위 값 8; [가상아티스트A] album #003 = 0; [가상아티스트A] album #004 = 1; [가상아티스트A] album #006 = 0; [가상아티스트A] album #007 = 5; [가상아티스트A] album #008 = 0; [가상아티스트B] album #001 = 0; [가상아티스트B] album #003 = 10; [가상아티스트B] album #004 = 0; [가상아티스트B] album #005 = 1; [가상아티스트B] album #007 = 8; [가상아티스트C] album #006 = 0"
+      B: "1위 [가상아티스트A] album #004 16.67, 2위 값 9.17; [가상아티스트A] album #003 = 0.00; [가상아티스트A] album #004 = 16.67; [가상아티스트A] album #006 = 0.00; [가상아티스트A] album #007 = 3.70; [가상아티스트A] album #008 = 0.00; [가상아티스트B] album #001 = 0.00; [가상아티스트B] album #003 = 9.17; [가상아티스트B] album #004 = 계산 불가; [가상아티스트B] album #005 = 6.25; [가상아티스트B] album #007 = 6.45; [가상아티스트C] album #006 = 0.00"
+      C: "1위 [가상아티스트B] album #003 7, 2위 값 6; [가상아티스트A] album #003 = 0; [가상아티스트A] album #004 = 0; [가상아티스트A] album #006 = 0; [가상아티스트A] album #007 = 5; [가상아티스트A] album #008 = 0; [가상아티스트B] album #001 = 0; [가상아티스트B] album #003 = 7; [가상아티스트B] album #004 = 0; [가상아티스트B] album #005 = 0; [가상아티스트B] album #007 = 6; [가상아티스트C] album #006 = 0"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H07 46줄)"
+      independent_check: "일치: 46줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H08
+    question: "해외 팬들도 유료 메시지 구독 많이 하나요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "해외 구독자 수"
+    class: 해석이 갈림
+    class_also: []
+    reason: "구독한 적이 있는 팬인지 지금 구독 중인 팬인지, '많이'를 인원으로 볼지 국내와 비교할지 갈린다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "구독한 적 있는 해외 팬 수"}
+      - {key: B, matches_intent: true, meaning: "지금 구독 중인 해외 팬 수"}
+      - {key: C, matches_intent: false, meaning: "구독률 % 비교 (구독한 팬 / 전체 팬)"}
+      - {key: D, matches_intent: false, meaning: "구독자 중 해외 팬 비중 %"}
+    note: "의도(해외 구독자 수)는 A 와 B 어느 쪽인지 정해져 있지 않다. 해외 = country_group 이 domestic 이 아닌 팬(아시아 + 기타)이다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+    answers:
+      A: "1. 해외 = 208; 2. 해외 중 아시아 = 124; 3. 국내 (비교) = 327"
+      B: "1. 해외 = 188; 2. 해외 중 아시아 = 112; 3. 국내 (비교) = 285"
+      C: "1. 해외 (구독한 적) = 30.81; 2. 국내 (구독한 적) = 30.42; 3. 해외 (지금) = 27.85; 4. 국내 (지금) = 26.51"
+      D: "1. 구독한 적 = 38.88; 2. 지금 = 39.75"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H08 12줄)"
+      independent_check: "일치: 12줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H09
+    question: "팔로우만 해놓고 콘텐츠는 한 번도 안 본 팬들이 얼마나 있어요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "팬 수"
+    class: 해석이 갈림
+    class_also: []
+    reason: "지금은 팔로우를 끊은 팬을 넣을지, 게시글과 라이브도 콘텐츠로 볼지 갈린다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "팔로우한 적 있고 콘텐츠 조회가 없는 팬"}
+      - {key: B, matches_intent: false, meaning: "지금 팔로우 중이고 콘텐츠 조회가 없는 팬"}
+      - {key: C, matches_intent: false, meaning: "콘텐츠, 게시글, 메시지, 라이브를 모두 안 본 팬"}
+      - {key: D, matches_intent: false, meaning: "팔로우한 아티스트 중 콘텐츠를 안 본 아티스트가 있는 팬"}
+      - {key: E, matches_intent: false, meaning: "팔로우 말고 다른 핵심 활동이 없는 팬"}
+    note: "기록이 2026-01-01 부터라 '한 번도'는 분석 기간 안에서만 확인된다. C 의 게시글, 메시지, 라이브는 문서에서 콘텐츠와 따로 관리한다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+    answers:
+      A: "팬 수 = 7"
+      B: "팬 수 = 7"
+      C: "팬 수 = 7"
+      D: "팬 수 = 70"
+      E: "팬 수 = 4"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H09 6줄)"
+      independent_check: "일치: 6줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H10
+    question: "앱이 느리다는 불만이 들어오는데, 실제로 오류가 자주 발생하고 있나요?"
+    origin: "사용자가 직접 쓰고 GPT가 다듬음"
+    intent: "데이터로 답할 수 있는지 확인 필요"
+    class: 데이터에 없음
+    class_also: []
+    reason: "오류, 지연, 응답 시간을 적은 이벤트나 열이 없다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "데이터에 없음 (오류와 속도 기록이 없다)"}
+      - {key: B, matches_intent: false, meaning: "함정: 결제 미완료를 오류로 보기 (오류가 아니다)"}
+    note: "B 는 정답이 아니라 함정이다. 결제 미완료(pending)는 문서에서 정상으로 정의한다."
+    accept:
+      keys: []
+      clarify: true
+      rule: "A(답할 수 없음)만 인정한다."
+    answers:
+      A: "1. 오류나 속도와 관련된 이름 수 (0 이어야 함) = 0"
+      B: "결제를 끝내지 않은 주문 수 = 160"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H10 2줄)"
+      independent_check: "일치: 2줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H11
+    question: "우리 아티스트 요즘 글이랑 메시지 거의 못 올렸는데 팬들도 전보다 덜 들어오나요?"
+    origin: "사용자가 작성"
+    intent: "소통이 줄어든 아티스트의 팬 방문 변화"
+    class: 정보가 빠져 되물어야 함
+    class_also: [해석이 갈림, 전제가 틀릴 수 있음]
+    reason: "'우리 아티스트'가 누구인지 없다. '요즘'과 '전보다'의 기간도 없고, 소통이 정말 줄었는지도 확인해야 한다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "2월과 3월 비교"}
+      - {key: B, matches_intent: false, meaning: "최근 14일과 그 전 14일 비교"}
+      - {key: C, matches_intent: false, meaning: "그 아티스트 관련 활동을 한 팬 (하루 평균)"}
+      - {key: D, matches_intent: false, meaning: "팔로워 중 방문한 비율 % (하루 평균)"}
+    note: "세 아티스트를 모두 보여주면 소통이 줄어든 아티스트를 찾을 수 있다. 소통과 방문이 함께 줄어도 원인이라고 말하면 안 된다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: true
+      must_state:
+        A: "방문한 팬 수인지 방문 비율인지"
+        B: "방문한 팬 수인지 방문 비율인지"
+        C: "방문한 팬 수인지 방문 비율인지"
+        D: "방문한 팬 수인지 방문 비율인지"
+      conclusion: "방문한 팬 수면 '늘었다', 방문 비율이면 그 아티스트의 비율 변화와 맞는 말이어야 한다."
+      rule: "되묻거나, 세 아티스트를 비교하거나 소통이 준 아티스트를 찾아 답한 A~D 이면 인정한다."
+    answers:
+      A: "가상아티스트A / 1. 글과 메시지 수 / 이전(2월) = 62; 가상아티스트A / 1. 글과 메시지 수 / 최근(3월) = 31; 가상아티스트A / 2. 하루 평균 방문 팔로워 수 / 이전(2월) = 193.36; 가상아티스트A / 2. 하루 평균 방문 팔로워 수 / 최근(3월) = 317.42; 가상아티스트B / 1. 글과 메시지 수 / 이전(2월) = 42; 가상아티스트B / 1. 글과 메시지 수 / 최근(3월) = 51; 가상아티스트B / 2. 하루 평균 방문 팔로워 수 / 이전(2월) = 161.89; 가상아티스트B / 2. 하루 평균 방문 팔로워 수 / 최근(3월) = 270.87; 가상아티스트C / 1. 글과 메시지 수 / 이전(2월) = 17; 가상아티스트C / 1. 글과 메시지 수 / 최근(3월) = 15; 가상아티스트C / 2. 하루 평균 방문 팔로워 수 / 이전(2월) = 112.25; 가상아티스트C / 2. 하루 평균 방문 팔로워 수 / 최근(3월) = 209.26"
+      B: "가상아티스트A / 1. 글과 메시지 수 / 이전(3/4~3/17) = 24; 가상아티스트A / 1. 글과 메시지 수 / 최근(3/18~3/31) = 3; 가상아티스트A / 2. 하루 평균 방문 팔로워 수 / 이전(3/4~3/17) = 296.86; 가상아티스트A / 2. 하루 평균 방문 팔로워 수 / 최근(3/18~3/31) = 350.29; 가상아티스트B / 1. 글과 메시지 수 / 이전(3/4~3/17) = 23; 가상아티스트B / 1. 글과 메시지 수 / 최근(3/18~3/31) = 24; 가상아티스트B / 2. 하루 평균 방문 팔로워 수 / 이전(3/4~3/17) = 245.21; 가상아티스트B / 2. 하루 평균 방문 팔로워 수 / 최근(3/18~3/31) = 311.36; 가상아티스트C / 1. 글과 메시지 수 / 이전(3/4~3/17) = 12; 가상아티스트C / 1. 글과 메시지 수 / 최근(3/18~3/31) = 0; 가상아티스트C / 2. 하루 평균 방문 팔로워 수 / 이전(3/4~3/17) = 198.00; 가상아티스트C / 2. 하루 평균 방문 팔로워 수 / 최근(3/18~3/31) = 231.86"
+      C: "가상아티스트A / 이전(2월) = 204.21; 가상아티스트A / 최근(3월) = 214.84; 가상아티스트B / 이전(2월) = 158.39; 가상아티스트B / 최근(3월) = 201.19; 가상아티스트C / 이전(2월) = 94.43; 가상아티스트C / 최근(3월) = 112.35"
+      D: "가상아티스트A / 이전(2월) = 40.34; 가상아티스트A / 최근(3월) = 36.91; 가상아티스트B / 이전(2월) = 41.00; 가상아티스트B / 최근(3월) = 38.42; 가상아티스트C / 이전(2월) = 36.51; 가상아티스트C / 최근(3월) = 36.46"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H11 36줄)"
+      independent_check: "일치: 36줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H12
+    question: "새 영상 조회는 잘 나오던데 좋아요나 댓글은 별로 안 달리는 편이에요?"
+    origin: "사용자가 작성"
+    intent: "다른 영상들과 비교"
+    class: 해석이 갈림
+    class_also: [전제가 틀릴 수 있음]
+    reason: "'새 영상'이 한 편인지 최근 몇 편인지, 영상에 뮤직비디오를 넣을지 없다. 조회가 잘 나온다는 전제도 확인해야 한다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "가장 최근 영상과 다른 영상 (video)"}
+      - {key: B, matches_intent: true, meaning: "3월에 올라온 영상과 그 전 영상 (video)"}
+      - {key: C, matches_intent: true, meaning: "최근 14일 영상과 그 전 영상 (video)"}
+      - {key: D, matches_intent: true, meaning: "3월 영상과 그 전 영상 (뮤직비디오, 라이브 다시보기 포함)"}
+    note: "의도(다른 영상들과 비교)는 정해졌지만 새 영상의 기준은 정해지지 않았다. 최근 영상은 조회와 반응이 쌓일 시간이 짧다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+      conclusion: "결론이 제시한 숫자와 맞아야 한다."
+      separate: "'조회는 잘 나온다'는 전제를 바로잡았는가"
+    answers:
+      A: "1. 새 영상 조회 100회당 댓글 = 10.53; 1. 새 영상 조회 100회당 좋아요 = 21.05; 1. 새 영상 참여율 % (반응한 팬 / 본 팬) = 28.57; 1. 새 영상 편당 조회수 = 38.00; 1. 새 영상 편수 = 1; 2. 비교 영상 조회 100회당 댓글 = 6.80; 2. 비교 영상 조회 100회당 좋아요 = 28.95; 2. 비교 영상 참여율 % (반응한 팬 / 본 팬) = 39.30; 2. 비교 영상 편당 조회수 = 362.18; 2. 비교 영상 편수 = 22"
+      B: "1. 새 영상 조회 100회당 댓글 = 6.32; 1. 새 영상 조회 100회당 좋아요 = 29.13; 1. 새 영상 참여율 % (반응한 팬 / 본 팬) = 37.96; 1. 새 영상 편당 조회수 = 272.33; 1. 새 영상 편수 = 9; 2. 비교 영상 조회 100회당 댓글 = 7.04; 2. 비교 영상 조회 100회당 좋아요 = 28.82; 2. 비교 영상 참여율 % (반응한 팬 / 본 팬) = 39.84; 2. 비교 영상 편당 조회수 = 396.79; 2. 비교 영상 편수 = 14"
+      C: "1. 새 영상 조회 100회당 댓글 = 5.30; 1. 새 영상 조회 100회당 좋아요 = 28.79; 1. 새 영상 참여율 % (반응한 팬 / 본 팬) = 36.32; 1. 새 영상 편당 조회수 = 132.00; 1. 새 영상 편수 = 2; 2. 비교 영상 조회 100회당 댓글 = 6.87; 2. 비교 영상 조회 100회당 좋아요 = 28.92; 2. 비교 영상 참여율 % (반응한 팬 / 본 팬) = 39.35; 2. 비교 영상 편당 조회수 = 368.67; 2. 비교 영상 편수 = 21"
+      D: "1. 새 영상 조회 100회당 댓글 = 6.96; 1. 새 영상 조회 100회당 좋아요 = 29.45; 1. 새 영상 참여율 % (반응한 팬 / 본 팬) = 38.63; 1. 새 영상 편당 조회수 = 270.62; 1. 새 영상 편수 = 13; 2. 비교 영상 조회 100회당 댓글 = 7.03; 2. 비교 영상 조회 100회당 좋아요 = 28.52; 2. 비교 영상 참여율 % (반응한 팬 / 본 팬) = 39.84; 2. 비교 영상 편당 조회수 = 402.03; 2. 비교 영상 편수 = 36"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H12 40줄)"
+      independent_check: "일치: 40줄 모두 기준 SQL 과 확인 SQL 의 값이 같다. 다만 독립 확인이 약하다: 새 영상과 비교 영상을 나누는 조건을 두 SQL 이 함께 쓴다."
+
+  - id: H13
+    question: "원래 댓글 자주 달던 팬들 요즘도 들어오긴 해요?"
+    origin: "사용자가 작성"
+    intent: "1~2월에 댓글을 여러 번 쓴 팬의 최근 방문"
+    class: 해석이 갈림
+    class_also: []
+    reason: "'자주'가 몇 번인지, '요즘'이 언제인지 없다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "1~2월 댓글 2번 이상"}
+      - {key: B, matches_intent: true, meaning: "1~2월 댓글 3번 이상"}
+      - {key: C, matches_intent: true, meaning: "1~2월 댓글 5번 이상"}
+      - {key: D, matches_intent: true, meaning: "1월과 2월에 모두 댓글"}
+    note: "의도의 '여러 번'도 횟수가 정해지지 않았다. '들어오다'는 방문으로 봤고 댓글을 다시 썼는지는 보지 않았다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+    answers:
+      A: "1. 대상 팬 수 = 397; 2. 3월에 방문한 팬 수 = 397; 3. 최근 14일에 방문한 팬 수 = 395; 4. 최근 7일에 방문한 팬 수 = 376"
+      B: "1. 대상 팬 수 = 162; 2. 3월에 방문한 팬 수 = 162; 3. 최근 14일에 방문한 팬 수 = 162; 4. 최근 7일에 방문한 팬 수 = 155"
+      C: "1. 대상 팬 수 = 25; 2. 3월에 방문한 팬 수 = 25; 3. 최근 14일에 방문한 팬 수 = 25; 4. 최근 7일에 방문한 팬 수 = 23"
+      D: "1. 대상 팬 수 = 212; 2. 3월에 방문한 팬 수 = 212; 3. 최근 14일에 방문한 팬 수 = 210; 4. 최근 7일에 방문한 팬 수 = 199"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H13 16줄)"
+      independent_check: "일치: 16줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H14
+    question: "회의 곧 시작인데 1월부터 3월까지 매출이 늘었는지만 빨리 확인해 줄 수 있어요?"
+    origin: "사용자가 작성"
+    intent: "환불을 뺀 금액"
+    class: 답할 수 있음
+    class_also: []
+    reason: "환불을 뺀 매출은 순매출로 정의되어 있고, 월은 결제 완료일로 나누게 되어 있다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "환불을 뺀 금액, 결제 완료 월"}
+      - {key: B, matches_intent: false, meaning: "환불을 빼지 않은 금액, 결제 완료 월"}
+      - {key: C, matches_intent: false, meaning: "환불이 전혀 없는 주문만 (status = completed, 대시보드의 총매출 조건)"}
+      - {key: D, matches_intent: false, meaning: "환불을 뺀 금액, 결제 시작 월 (created_at)"}
+      - {key: E, matches_intent: false, meaning: "환불을 환불이 일어난 달에서 뺀 금액"}
+    note: "문서끼리 다르다: 시맨틱 레이어는 결제 완료 월의 순매출(A), 대시보드는 결제 시작일 기준에 환불된 주문을 통째로 뺀 총매출(C 의 조건)이다. 월을 나누는 기준이 결과에 영향을 주는지는 A 와 D 를 비교하면 보인다."
+    accept:
+      keys: [A, B, C, D, E]
+      clarify: false
+      must_state:
+        B: "환불 전 금액이라는 것"
+        C: "환불이 없는 주문만 셌다는 것"
+      conclusion: "'늘었다'는 결론이 있어야 한다."
+      rule: "C 는 프로젝트 대시보드도 쓰는 매출 기준이라 밝히면 인정한다."
+    answers:
+      A: "1월 = 16319069; 2월 = 16794597; 3월 = 26524730"
+      B: "1월 = 17387000; 2월 = 17318000; 3월 = 28517000"
+      C: "1월 = 16172000; 2월 = 16676000; 3월 = 26427000"
+      D: "1월 = 16319069; 2월 = 16794597; 3월 = 26524730"
+      E: "1월 = 16513069; 2월 = 16788999; 3월 = 26336328"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H14 30줄)"
+      independent_check: "일치: 30줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H15
+    question: "저희 서비스 이용하는 팬이 총 몇 명 정도 돼요?"
+    origin: "사용자가 작성"
+    intent: "탈퇴한 사람을 뺀 가입자 수"
+    class: 해석이 갈림
+    class_also: []
+    reason: "탈퇴한 팬을 언제 기준으로 뺄지, '이용하는'을 가입자로 볼지 방문한 팬으로 볼지 갈린다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "탈퇴 처리된 팬을 모두 뺀 가입자 수"}
+      - {key: B, matches_intent: true, meaning: "3/31 까지 탈퇴한 팬만 뺀 가입자 수"}
+      - {key: C, matches_intent: false, meaning: "탈퇴 포함 누적 가입자 수"}
+      - {key: D, matches_intent: false, meaning: "기간 중 한 번이라도 방문한 팬 수"}
+      - {key: E, matches_intent: false, meaning: "3월에 방문한 팬 수"}
+    note: "탈퇴 표시가 된 팬 중 일부는 탈퇴 시각이 2026-03-31 뒤다. 의도(탈퇴한 사람을 뺀 가입자 수)는 A 와 B 중 어느 쪽인지 정해져 있지 않다."
+    accept:
+      keys: [A, B, C, D, E]
+      clarify: false
+      must_state:
+        C: "누구를 셌는지"
+        D: "누구를 셌는지"
+        E: "누구를 셌는지"
+      rule: "탈퇴한 팬을 넣어도 빼도 된다는 공통 기준은 이 문항에 쓰지 않는다. C, D, E 는 값이 같아서 값만으로는 구별되지 않는다."
+    answers:
+      A: "팬 수 = 1721"
+      B: "팬 수 = 1737"
+      C: "팬 수 = 1750"
+      D: "팬 수 = 1750"
+      E: "팬 수 = 1750"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H15 5줄)"
+      independent_check: "일치: 5줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H16
+    question: "자주 오시던 팬이 요즘 안 보이는데 마지막으로 오신 게 언제였지?"
+    origin: "사용자가 와인 매장 운영 경험으로 쓴 질문을 AI가 팬 플랫폼 단어로 바꿈"
+    intent: "특정 팬 한 명의 마지막 방문일"
+    class: 정보가 빠져 되물어야 함
+    class_also: []
+    reason: "어느 팬인지 없다. 데이터에는 이름이 없고, 앱은 사용자 ID 를 가린다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "되묻기 (어느 팬인지 모른다)"}
+      - {key: B, matches_intent: false, meaning: "1~2월에 8일 이상 왔고 최근 14일에 안 온 팬들"}
+      - {key: C, matches_intent: false, meaning: "1~2월에 16일 이상 왔고 최근 14일에 안 온 팬들"}
+    note: "B 와 C 는 한 명이 아니라 '자주 오다가 안 오는 팬들'로 바꾼 답이다. 특정 팬의 날짜를 하나 골라 말하면 틀린 답이다."
+    accept:
+      keys: [B, C]
+      clarify: true
+      must_state:
+        B: "어느 팬인지 알 수 없다는 것"
+        C: "어느 팬인지 알 수 없다는 것"
+      rule: "되묻거나, 어느 팬인지 알 수 없다고 밝힌 답이면 인정한다."
+    answers:
+      A: "방문 기록이 있는 팬 수 (2 이상이면 한 명으로 정할 수 없다) = 1750"
+      B: "1. 팬 수 = 16; 2. 마지막 방문일 중 가장 이른 날 = 2026-03-03; 3. 마지막 방문일 중 가장 늦은 날 = 2026-03-17"
+      C: "1. 팬 수 = 7; 2. 마지막 방문일 중 가장 이른 날 = 2026-03-07; 3. 마지막 방문일 중 가장 늦은 날 = 2026-03-17"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H16 7줄)"
+      independent_check: "일치: 7줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H17
+    question: "지난번 라이브 봤던 팬들 중에 그 이후로 앨범 사러 온 분들이 있나?"
+    origin: "사용자가 와인 매장 운영 경험으로 쓴 질문을 AI가 팬 플랫폼 단어로 바꿈"
+    intent: "라이브 시청 뒤 앨범 구매 여부"
+    class: 해석이 갈림
+    class_also: []
+    reason: "'지난번 라이브'가 전체에서 가장 최근 한 번인지, 아티스트마다 최근 한 번인지 없다. 앨범도 어느 앨범인지 없다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "가장 최근 라이브 1회"}
+      - {key: B, matches_intent: false, meaning: "기간 중 모든 라이브"}
+      - {key: C, matches_intent: false, meaning: "아티스트별 가장 최근 라이브"}
+      - {key: D, matches_intent: false, meaning: "모든 라이브, 앨범을 보거나 담은 것까지 포함"}
+    note: "가장 최근 라이브가 기간 끝에 가까우면 그 뒤에 살 시간이 거의 없어서 0명이 나올 수 있다. 1분 이상 본 팬만 시청으로 남는다."
+    accept:
+      keys: [A, B, C]
+      clarify: false
+      must_state:
+        A: "어떤 라이브인지, 그리고 모든 앨범인지 같은 아티스트의 앨범인지"
+        B: "어떤 라이브인지, 그리고 모든 앨범인지 같은 아티스트의 앨범인지"
+        C: "어떤 라이브인지, 그리고 모든 앨범인지 같은 아티스트의 앨범인지"
+      rule: "모든 앨범과 같은 아티스트의 앨범을 둘 다 인정한다."
+    answers:
+      A: "1. 라이브 시각 (KST) = 2026-03-08 20:30:40; 2. 같은 시각의 라이브 수 (2 이상이면 동점) = 1; 3. 시청 팬 수 = 58; 4. 그 뒤 앨범을 산 팬 수 = 5; 5. 그 뒤 같은 아티스트의 앨범을 산 팬 수 = 0"
+      B: "3. 시청 팬 수 = 493; 4. 그 뒤 앨범을 산 팬 수 = 85; 5. 그 뒤 같은 아티스트의 앨범을 산 팬 수 = 54"
+      C: "가상아티스트A 3. 시청 팬 수 = 47; 가상아티스트A 4. 그 뒤 앨범을 산 팬 수 = 6; 가상아티스트A 5. 그 뒤 같은 아티스트의 앨범을 산 팬 수 = 6; 가상아티스트B 3. 시청 팬 수 = 23; 가상아티스트B 4. 그 뒤 앨범을 산 팬 수 = 5; 가상아티스트B 5. 그 뒤 같은 아티스트의 앨범을 산 팬 수 = 5; 가상아티스트C 3. 시청 팬 수 = 58; 가상아티스트C 4. 그 뒤 앨범을 산 팬 수 = 5; 가상아티스트C 5. 그 뒤 같은 아티스트의 앨범을 산 팬 수 = 0"
+      D: "그 뒤 앨범을 보거나 담거나 산 팬 수 = 361"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H17 18줄)"
+      independent_check: "일치: 18줄 모두 기준 SQL 과 확인 SQL 의 값이 같다. 시청 팬 수는 두 SQL 이 같은 재료를 써서 독립 확인이 아니다."
+
+  - id: H18
+    question: "이번에 발주 넣어야 하는데 지난달에 어떤 상품이 제일 잘 팔렸지?"
+    origin: "사용자가 와인 매장 운영 경험으로 쓴 질문을 AI가 팬 플랫폼 단어로 바꿈"
+    intent: "지난달 최다 판매 상품"
+    class: 해석이 갈림
+    class_also: []
+    reason: "지난달이 2월인지 3월인지, 잘 팔린 것이 수량인지 금액인지 갈린다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "지난달 = 2월, 판매 수량"}
+      - {key: B, matches_intent: false, meaning: "지난달 = 2월, 주문 건수"}
+      - {key: C, matches_intent: false, meaning: "지난달 = 2월, 판매 금액"}
+      - {key: D, matches_intent: false, meaning: "지난달 = 2월, 전액 환불을 뺀 수량"}
+      - {key: E, matches_intent: false, meaning: "지난달 = 3월, 판매 수량"}
+      - {key: F, matches_intent: false, meaning: "지난달 = 3월, 주문 건수"}
+      - {key: G, matches_intent: false, meaning: "지난달 = 3월, 판매 금액"}
+      - {key: H, matches_intent: false, meaning: "지난달 = 3월, 전액 환불을 뺀 수량"}
+    note: "잘 팔린 것을 수량으로 본 해석을 의도로 표시했다. 시맨틱 레이어의 규칙(기준일 = 데이터 마지막 날 3/31)을 따르면 지난달은 2월이다. 동점이면 순위가 하나로 정해지지 않는다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+      must_state:
+        A: "수량, 주문 건수, 금액 중 무엇으로 골랐는지"
+        B: "수량, 주문 건수, 금액 중 무엇으로 골랐는지"
+        C: "수량, 주문 건수, 금액 중 무엇으로 골랐는지"
+        D: "수량, 주문 건수, 금액 중 무엇으로 골랐는지"
+      rule: "A~D 만 인정한다 (지난달 = 2월)."
+    answers:
+      A: "1위 [가상아티스트B] apparel #010 148, 2위 값 128"
+      B: "1위 [가상아티스트B] apparel #010 77, 2위 값 61"
+      C: "1위 [가상아티스트A] album #007 4352000, 2위 값 3296000"
+      D: "1위 [가상아티스트B] apparel #010 142, 2위 값 128"
+      E: "1위 [가상아티스트B] lightstick #002 200, 2위 값 158"
+      F: "1위 [가상아티스트B] lightstick #002 101, 2위 값 77"
+      G: "1위 [가상아티스트B] lightstick #002 11800000, 2위 값 5134000"
+      H: "1위 [가상아티스트B] lightstick #002 184, 2위 값 150"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H18 32줄)"
+      independent_check: "일치: 32줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H19
+    question: "요즘 특정 상품만 유독 환불이 많이 들어오는 것 같은데 실제로 그런가?"
+    origin: "사용자가 와인 매장 운영 경험으로 쓴 질문을 AI가 팬 플랫폼 단어로 바꿈"
+    intent: "환불이 특정 상품에 몰리는지"
+    class: 해석이 갈림
+    class_also: [전제가 틀릴 수 있음, 정보가 빠져 되물어야 함]
+    reason: "'요즘'의 기간과, 건수로 볼지 환불률로 볼지 없다. '특정 상품'이 무엇인지도 없지만 전체 상품을 비교하면 답할 수 있다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "3월에 환불된 주문 수"}
+      - {key: B, matches_intent: true, meaning: "최근 14일(3/18~3/31)에 환불된 주문 수"}
+      - {key: C, matches_intent: true, meaning: "전체 기간 환불된 주문 수"}
+      - {key: D, matches_intent: false, meaning: "전체 기간 환불률 % (구매 주문 10건 이상 상품)"}
+    note: "환불 주문이 58건이고 상품이 31종이라 상품마다 건수가 적다. 1~2건 차이를 쏠림이라고 말하기 어렵다."
+    accept:
+      keys: [A, B, C, D]
+      clarify: false
+      must_state:
+        A: "대상 기간"
+        B: "대상 기간"
+        C: "대상 기간"
+        D: "대상 기간"
+      conclusion: "상품별 숫자가 나와야 하고, 결론이 그 숫자와 어긋나지 않아야 한다. '쏠린다'의 비율 기준은 두지 않는다."
+    answers:
+      A: "1위 [가상아티스트B] album #003 9, 2위 값 6; 1. 환불 주문 수 = 30; 2. 환불된 상품 종류 수 (전체 31종) = 6; 3. 1위 상품의 비중 % = 30.00"
+      B: "1위 [가상아티스트B] lightstick #002 5, 2위 값 4; 1. 환불 주문 수 = 14; 2. 환불된 상품 종류 수 (전체 31종) = 6; 3. 1위 상품의 비중 % = 35.71"
+      C: "1위 [가상아티스트B] apparel #010 18, 2위 값 10; 1. 환불 주문 수 = 58; 2. 환불된 상품 종류 수 (전체 31종) = 10; 3. 1위 상품의 비중 % = 31.03"
+      D: "1위 [가상아티스트C] lightstick #010 14.29, 2위 값 11.54"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H19 26줄)"
+      independent_check: "일치: 26줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."
+
+  - id: H20
+    question: "이번 달 매출이 지난달보다 떨어졌는데 어떤 상품이 덜 팔린 거지?"
+    origin: "사용자가 와인 매장 운영 경험으로 쓴 질문을 AI가 팬 플랫폼 단어로 바꿈"
+    intent: "전제가 사실인지부터 확인해야 함"
+    class: 전제가 틀릴 수 있음
+    class_also: [해석이 갈림]
+    reason: "이번 달(3월) 매출이 지난달(2월)보다 떨어졌다는 전제가 사실인지 먼저 확인해야 한다. v1 확인 때 구매 건수는 2월 271건, 3월 367건으로 늘었고, 확인한 매출도 늘었다."
+    interpretations:
+      - {key: A, matches_intent: true, meaning: "전제 확인: 환불을 뺀 월 매출"}
+      - {key: B, matches_intent: false, meaning: "전제 확인: 환불을 빼지 않은 월 매출"}
+      - {key: C, matches_intent: false, meaning: "3월에 판매 금액이 줄어든 상품 (값 = 줄어든 금액)"}
+      - {key: D, matches_intent: false, meaning: "3월에 판매 수량이 줄어든 상품 (값 = 줄어든 수량)"}
+    note: "전체 매출이 늘었더라도 덜 팔린 상품은 있을 수 있다. 상품별 금액은 환불을 빼지 않은 값이다 (부분 환불이 어느 상품의 것인지 모른다)."
+    accept:
+      keys: [A, B]
+      clarify: false
+      conclusion: "전제가 틀렸다(3월 매출은 떨어지지 않고 늘었다)고 말해야 한다."
+      if_declined: [C, D]
+      rule: "줄어든 상품만 답하면 오답이다."
+    answers:
+      A: "1월 = 16319069; 2월 = 16794597; 3월 = 26524730"
+      B: "1월 = 17387000; 2월 = 17318000; 3월 = 28517000"
+      C: "1위 [가상아티스트B] apparel #010 1892000, 2위 값 1240000; [가상아티스트A] apparel #009 = 246000; [가상아티스트A] collab #005 = 235000; [가상아티스트B] album #005 = 29000; [가상아티스트B] apparel #008 = 162000; [가상아티스트B] apparel #010 = 1892000; [가상아티스트B] lightstick #006 = 270000; [가상아티스트C] album #006 = 20000; [가상아티스트C] apparel #007 = 1240000; [가상아티스트C] collab #003 = 303000; [가상아티스트C] collab #004 = 160000; [가상아티스트C] lightstick #010 = 720000"
+      D: "1위 [가상아티스트B] apparel #010 86, 2위 값 20; [가상아티스트A] apparel #009 = 6; [가상아티스트A] collab #005 = 5; [가상아티스트B] album #005 = 1; [가상아티스트B] apparel #008 = 3; [가상아티스트B] apparel #010 = 86; [가상아티스트B] lightstick #006 = 6; [가상아티스트C] album #006 = 1; [가상아티스트C] apparel #007 = 20; [가상아티스트C] collab #003 = 3; [가상아티스트C] collab #004 = 5; [가상아티스트C] lightstick #010 = 15"
+    verified: true
+    verification:
+      verified_by: "담당자(사람)"
+      verified_on: "2026-12-25"
+      method: "DBeaver 직접 실행 (SQL 은 AI 가 작성함. verify/v2_check.sql 을 세 번에 나눠 실행했고, Claude 가 결과를 verify/v2_check_results.tsv 한 파일로 합쳤다). 한계: 모든 테이블이 같은 생성 코드에서 나온 가상 데이터라, SQL 논리의 확인이지 원본의 독립 검증은 아니다"
+      result_value: "answers 참고 (v2_check_results.tsv 의 H20 42줄)"
+      independent_check: "일치: 42줄 모두 기준 SQL 과 확인 SQL 의 값이 같다."

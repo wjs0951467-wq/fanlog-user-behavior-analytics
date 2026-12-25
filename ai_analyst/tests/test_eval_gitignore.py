@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from eval import exposure
+from eval import exposure, run_eval_v2
 
 ROOT = Path(__file__).resolve().parent.parent
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git 이 없다")
@@ -27,6 +27,12 @@ def test_run_results_are_ignored():
 def test_the_exposure_registry_is_tracked():
     assert exposure.REGISTRY_NAME == "heldout_exposure.json"  # 이 이름을 바꾸면 .gitignore 도 같이 바꿔야 한다
     assert not ignored(f"eval/results/{exposure.REGISTRY_NAME}")
+
+
+def test_v2_answers_are_ignored_and_the_v2_registry_is_tracked():
+    for name in ("v2_run_20261226_090000.json", "v2_run_20261226_090000_review.csv", "v2_run_20261226_090000_review.md"):
+        assert ignored(f"eval/results/{name}"), name   # 결과 값과 답변 문장이 들어 있다
+    assert not ignored(f"eval/results/{run_eval_v2.REGISTRY_NAME}")
 
 
 def test_only_the_registry_is_an_exception():
